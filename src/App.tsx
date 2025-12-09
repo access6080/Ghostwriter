@@ -1,0 +1,174 @@
+import { useProjectStore, setupAutoSave } from './stores/project'
+import { useEffect } from 'react'
+import { BeatSheet } from './components/BeatSheet/BeatSheet'
+import { ProseEditor } from './components/Editor/ProseEditor'
+import { CodexPanel } from './components/Codex/CodexPanel'
+import { StatusBar } from './components/StatusBar/StatusBar'
+import { WelcomeScreen } from './components/Welcome/WelcomeScreen'
+
+function App() {
+  const {
+    currentProject,
+    isDirty,
+    filePath,
+    createProject,
+    loadProject,
+    saveProject,
+    closeProject,
+    addCodexEntry,
+    addManuscriptNode,
+  } = useProjectStore()
+
+  useEffect(() => {
+    setupAutoSave()
+
+    // Listen for menu commands
+    const handleNewProject = () => handleCreateProject()
+    const handleOpenProject = () => handleOpenProjectAction()
+    const handleSaveProject = () => handleSaveProjectAction()
+    const handleSaveProjectAs = () => handleSaveProjectAction(true)
+    const handleCloseProject = () => {
+      if (isDirty) {
+        const confirmed = window.confirm('You have unsaved changes. Close anyway?')
+        if (!confirmed) return
+      }
+      closeProject()
+    }
+    
+    const handleAddEntity = (_: any, entityType: string) => {
+      if (!currentProject) {
+        alert('Please open or create a project first')
+        return
+      }
+      
+      const name = window.prompt(`Enter ${entityType} name:`)
+      if (!name) return
+      
+      const description = window.prompt(`Enter ${entityType} description:`)
+      if (!description) return
+      
+      try {
+        addCodexEntry(entityType as 'character' | 'location' | 'item' | 'lore', {
+          name,
+          description,
+          aliases: [],
+          defaultState: {},
+        })
+      } catch (error) {
+        console.error('Failed to add entity:', error)
+      }
+      
+      console.log(`Added ${entityType}: ${name}`)
+    }
+    
+    const handleAddNode = (_: any, nodeType: string) => {
+      if (!currentProject) {
+        alert('Please open or create a project first')
+        return
+      }
+      
+      const title = window.prompt(`Enter ${nodeType} title:`)
+      if (!title) return
+      
+      addManuscriptNode(null, nodeType as any, title)
+      console.log(`Added ${nodeType}: ${title}`)
+    }
+
+    window.ipcRenderer.on('menu:new-project', handleNewProject)
+    window.ipcRenderer.on('menu:open-project', handleOpenProject)
+    window.ipcRenderer.on('menu:save-project', handleSaveProject)
+    window.ipcRenderer.on('menu:save-project-as', handleSaveProjectAs)
+    window.ipcRenderer.on('menu:close-project', handleCloseProject)
+    window.ipcRenderer.on('menu:add-entity', handleAddEntity)
+    window.ipcRenderer.on('menu:add-node', handleAddNode)
+
+    return () => {
+      window.ipcRenderer.off('menu:new-project', handleNewProject)
+      window.ipcRenderer.off('menu:open-project', handleOpenProject)
+      window.ipcRenderer.off('menu:save-project', handleSaveProject)
+      window.ipcRenderer.off('menu:save-project-as', handleSaveProjectAs)
+      window.ipcRenderer.off('menu:close-project', handleCloseProject)
+      window.ipcRenderer.off('menu:add-entity', handleAddEntity)
+      window.ipcRenderer.off('menu:add-node', handleAddNode)
+    }
+  }, [currentProject, isDirty, createProject, loadProject, saveProject, closeProject, addCodexEntry, addManuscriptNode])
+
+  const handleCreateProject = async () => {
+    const title = window.prompt('Enter project title:', 'My Novel')
+    if (!title) return
+    
+    const author = window.prompt('Enter author name:', 'John Doe')
+    if (!author) return
+
+    try {
+      await createProject(title, author)
+      console.log('Project created successfully')
+    } catch (error) {
+      console.error('Failed to create project:', error)
+      alert('Failed to create project: ' + (error as Error).message)
+    }
+  }
+
+  const handleOpenProjectAction = async () => {
+    try {
+      await loadProject()
+      console.log('Project loaded successfully')
+    } catch (error) {
+      console.error('Failed to load project:', error)
+      alert('Failed to load project: ' + (error as Error).message)
+    }
+  }
+
+  const handleSaveProjectAction = async (saveAs = false) => {
+    if (!currentProject) {
+      alert('No project to save')
+      return
+    }
+
+    try {
+      if (saveAs || !filePath) {
+        await saveProject(undefined) // Will trigger save dialog
+      } else {
+        await saveProject(filePath)
+      }
+      console.log('Project saved successfully')
+    } catch (error) {
+      console.error('Failed to save project:', error)
+      alert('Failed to save project: ' + (error as Error).message)
+    }
+  }
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-gray-950 text-white">
+      {/* Show Welcome Screen if no project is loaded */}
+      {!currentProject ? (
+        <WelcomeScreen />
+      ) : (
+        <>
+          {/* Main 3-Pane Layout */}
+          <div className="flex-1 flex overflow-hidden">
+            {/* Left Sidebar - Beat Sheet */}
+            <div className="w-80 border-r border-gray-800 flex flex-col">
+              <BeatSheet />
+            </div>
+
+            {/* Center - Prose Editor */}
+            <div className="flex-1 flex flex-col">
+              <ProseEditor />
+            </div>
+
+            {/* Right Sidebar - Codex */}
+            <div className="w-80 border-l border-gray-800 flex flex-col">
+              <CodexPanel />
+            </div>
+          </div>
+
+          {/* Bottom Status Bar */}
+          <StatusBar />
+        </>
+      )}
+    </div>
+  )
+}
+
+export default App

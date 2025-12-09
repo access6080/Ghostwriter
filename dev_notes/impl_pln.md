@@ -1,0 +1,668 @@
+# Ghostwriter Desktop Feature-Driven Development Plan
+
+A 12-phase incremental development plan to transform the current minimal Electron boilerplate into a full-featured creative writing IDE with split-brain AI architecture, vector search, and local-first data persistence.
+
+## Current State Analysis
+
+**Project Status:** Skeleton Electron app (~5-10% complete)
+- ✅ Electron 30.0.1 + Vite 5.1.6 + React 18.2.0 + TypeScript 5.2.2
+- ✅ Basic IPC bridge configured
+- ✅ File system operations in `electron/project/index.ts`
+- ⚠️ `electron/project/types.ts` exists but is empty
+- ❌ No state management, AI integration, or vector DB
+
+**Estimated Timeline:** 10-12 weeks (1 full-time developer)
+
+---
+
+## Phase 1: Foundation & Type System
+
+**Goal:** Establish type-safe foundation matching TDD spec
+
+### Tasks
+1. Install core dependencies:
+   ```bash
+   npm install zustand immer zod uuid electron-log date-fns
+   npm install -D @types/uuid
+   ```
+
+2. Define complete type hierarchy in `electron/project/types.ts`:
+   - `GhostFileSchema` (Zod schema matching TDD spec)
+   - `EntityTypeSchema` (character | location | item | lore)
+   - `CodexEntrySchema` with state management
+   - `TimelineSchema` (scene-based state overrides)
+   - `ManuscriptNodeSchema` (recursive tree: book → act → chapter → scene)
+   - IPC channel type maps
+
+3. Add validation helpers:
+   - `validateGhostFile(data: unknown): GhostFile`
+   - `createEmptyProject(title: string, author: string): GhostFile`
+
+**Deliverables:**
+- ✅ `electron/project/types.ts` fully implemented
+- ✅ All dependencies installed
+- ✅ Type exports available to both main and renderer
+
+**Acceptance Criteria:**
+- All schemas compile without errors
+- Zod validation catches malformed data
+- Types match TDD spec exactly
+
+---
+
+## Phase 2: Project File Architecture
+
+**Goal:** Implement `.ghost` file persistence with atomic saves
+
+### Tasks
+1. Extend `electron/project/index.ts`:
+   - `load_project(filePath: string): Promise<GhostFile>`
+   - `save_project(filePath: string, data: GhostFile): Promise<void>`
+   - `validate_project(data: unknown): GhostFile | Error`
+   - Use `write-file-atomic` (install if needed)
+
+2. Create IPC handlers in `electron/main.ts`:
+   ```typescript
+   ipcMain.handle('project:create', async (_, title, author) => { ... })
+   ipcMain.handle('project:open', async (_, filePath) => { ... })
+   ipcMain.handle('project:save', async (_, filePath, data) => { ... })
+   ipcMain.handle('project:validate', async (_, data) => { ... })
+   ```
+
+3. Update `electron/preload.ts` to expose new channels:
+   ```typescript
+   project: {
+     create: (title: string, author: string) => ipcRenderer.invoke('project:create', title, author),
+     open: (filePath: string) => ipcRenderer.invoke('project:open', filePath),
+     save: (filePath: string, data: GhostFile) => ipcRenderer.invoke('project:save', filePath, data),
+   }
+   ```
+
+4. Create Zustand store in `src/stores/project.ts`:
+   - `useProjectStore` with state: `currentProject`, `filePath`, `isDirty`
+   - Actions: `loadProject()`, `saveProject()`, `updateManifest()`, `addCodexEntry()`, etc.
+
+**Deliverables:**
+- ✅ Project CRUD operations working via IPC
+- ✅ Zustand store synced with file system
+- ✅ Auto-save on changes (debounced 2 seconds)
+- ✅ Validation errors surfaced to UI
+
+**Acceptance Criteria:**
+- Create project → Save → Close app → Reopen → Data persists
+- Invalid JSON rejected with helpful error messages
+- `manifest.lastSavedAt` updates on every save
+
+---
+
+## Phase 3: Core UI Layout & Routing
+
+**Goal:** Build responsive 3-pane layout with navigation
+
+### Tasks
+1. Install UI dependencies:
+   ```bash
+   npm install @radix-ui/react-* class-variance-authority clsx tailwind-merge
+   npx shadcn-ui@latest init
+   npx shadcn-ui@latest add button input card dropdown-menu
+   ```
+
+2. Create layout in `src/App.tsx`:
+   ```css
+   .app-grid {
+     display: grid;
+     grid-template-columns: 300px 1fr 300px;
+     grid-template-rows: 40px 1fr 24px;
+     height: 100vh;
+   }
+   ```
+   - Header: Project title, menu bar
+   - Left Sidebar: Beat Sheet / Outline
+   - Center: Prose Editor
+   - Right Sidebar: Codex / Entity Details
+   - Footer: Status bar (word count, save status)
+
+3. Create routing structure:
+   - `src/components/Sidebar/BeatSheet.tsx`
+   - `src/components/Editor/ProseEditor.tsx`
+   - `src/components/Sidebar/CodexPanel.tsx`
+   - `src/components/StatusBar.tsx`
+
+4. Implement navigation:
+   - Clicking scene in Beat Sheet loads prose in editor
+   - `useEditorStore` tracks active node ID
+   - Highlight active scene in outline
+
+**Deliverables:**
+- ✅ Responsive 3-pane layout
+- ✅ Component structure for all major features
+- ✅ Navigation between manuscript nodes
+
+**Acceptance Criteria:**
+- Layout adapts to window resize
+- All panes scrollable independently
+- Active scene highlighted in outline
+
+---
+
+## Phase 4: Codex Feature
+
+**Goal:** Entity management (Characters, Locations, Items, Lore)
+
+### Tasks
+1. Create feature module `src/features/codex/`:
+   - `CodexList.tsx` - Displays all entities with filters
+   - `CodexForm.tsx` - Add/Edit entity form
+   - `EntityCard.tsx` - Display entity with image
+   - `StateEditor.tsx` - JSON editor for `defaultState`
+
+2. Implement entity operations in `useProjectStore`:
+   ```typescript
+   addEntity(type: EntityType, data: Omit<CodexEntry, 'id'>)
+   updateEntity(id: string, data: Partial<CodexEntry>)
+   deleteEntity(id: string)
+   searchEntities(query: string): CodexEntry[]
+   ```
+
+3. Add asset handling:
+   - IPC handler: `assets:copy-image` (copies file to `[ProjectName]_assets/`)
+   - Store relative path in `CodexEntry.imagePath`
+   - Display thumbnails in entity cards
+
+4. Build UI:
+   - Right sidebar tabs: "Characters" | "Locations" | "Items" | "Lore"
+   - Search/filter bar
+   - "Add New" button per type
+   - Drag-and-drop image upload
+
+**Deliverables:**
+- ✅ Full CRUD for all entity types
+- ✅ Image asset management
+- ✅ Entity search and filtering
+- ✅ State editing interface
+
+**Acceptance Criteria:**
+- Create character with image → Save project → Reopen → Image displays
+- State JSON validates on save
+- Search returns relevant results
+
+---
+
+## Phase 5: Beat Sheet & Manuscript Tree
+
+**Goal:** Hierarchical outline with drag-and-drop
+
+### Tasks
+1. Install dependencies:
+   ```bash
+   npm install @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities
+   npm install lucide-react
+   ```
+
+2. Create feature module `src/features/beat-sheet/`:
+   - `ManuscriptTree.tsx` - Recursive tree component
+   - `NodeCard.tsx` - Display book/act/chapter/scene
+   - `NodeControls.tsx` - Add/delete/reorder buttons
+   - `DragHandle.tsx` - Drag-and-drop handle
+
+3. Implement tree operations in `useProjectStore`:
+   ```typescript
+   addNode(parentId: string | null, type: NodeType, title: string)
+   deleteNode(nodeId: string)
+   moveNode(nodeId: string, newParentId: string, index: number)
+   updateNode(nodeId: string, data: Partial<ManuscriptNode>)
+   ```
+
+4. Add metadata display:
+   - Scene cards show: title, beat (truncated), word count
+   - Color-coded by type (book=blue, act=green, chapter=yellow, scene=purple)
+   - Collapse/expand controls for nested structures
+
+**Deliverables:**
+- ✅ Drag-and-drop outline reorganization
+- ✅ Tree operations (add, delete, nest, reorder)
+- ✅ Visual hierarchy display
+- ✅ Sync with prose editor
+
+**Acceptance Criteria:**
+- Drag scene to different chapter → Structure updates
+- Delete chapter → All child scenes deleted
+- Click scene → Editor loads prose
+
+---
+
+## Phase 6: Prose Editor Integration
+
+**Goal:** Rich text editing with autosave and undo/redo
+
+### Tasks
+1. Install Tiptap:
+   ```bash
+   npm install @tiptap/react @tiptap/starter-kit @tiptap/extension-placeholder
+   npm install @tiptap/extension-character-count @tiptap/extension-typography
+   ```
+
+2. Create feature module `src/features/prose-editor/`:
+   - `TiptapEditor.tsx` - Main editor component
+   - `EditorToolbar.tsx` - Formatting buttons
+   - `EditorExtensions.ts` - Custom extensions config
+   - `EditorStyles.css` - Prose-focused styling
+
+3. Implement bi-directional sync:
+   - Load: `node.prose` → Tiptap HTML content
+   - Save: Tiptap HTML → `node.prose` (debounced 500ms)
+   - Track dirty state in `useEditorStore`
+
+4. Add editor features:
+   - Real-time word count
+   - Character count
+   - Autosave indicator ("Saved" | "Saving..." | "Unsaved changes")
+   - Undo/redo with persistent history (stored in `.ghost` file)
+   - Keyboard shortcuts (Cmd+B for bold, etc.)
+
+**Deliverables:**
+- ✅ Full-featured prose editor
+- ✅ Autosave with visual feedback
+- ✅ Undo/redo across sessions
+- ✅ Word/character count display
+
+**Acceptance Criteria:**
+- Type in editor → Content auto-saves
+- Close app → Reopen → Undo history preserved
+- Word count updates in real-time
+
+---
+
+## Phase 7: Temporal State Engine
+
+**Goal:** Scene-based entity state management
+
+### Tasks
+1. Create feature module `src/features/temporal-state/`:
+   - `getSceneState(sceneId: string, ghostFile: GhostFile): EntityStateMap`
+   - `StateTimeline.tsx` - Visualization of state changes
+   - `StateOverrideEditor.tsx` - Edit per-scene overrides
+
+2. Implement state resolution logic:
+   ```typescript
+   function getSceneState(sceneId: string, data: GhostFile): Record<string, EntityState> {
+     const states: Record<string, EntityState> = {}
+     for (const [entityId, entry] of Object.entries(data.codex)) {
+       const baseState = entry.defaultState
+       const override = data.timeline[sceneId]?.[entityId] || {}
+       states[entityId] = { ...baseState, ...override }
+     }
+     return states
+   }
+   ```
+
+3. Build UI for state editing:
+   - Scene detail view shows: "Entity States in This Scene"
+   - List all entities with current state values
+   - Inline JSON editor for overrides
+   - "Reset to Default" button per entity
+
+4. Add timeline visualization:
+   - Horizontal timeline showing all scenes
+   - Markers indicate where entity states change
+   - Click marker → Jump to scene
+
+**Deliverables:**
+- ✅ `getSceneState()` function
+- ✅ Per-scene state override UI
+- ✅ Timeline visualization
+- ✅ State validation
+
+**Acceptance Criteria:**
+- Character has `health: "full"` by default
+- Scene 5 override: `health: "injured"`
+- AI sees correct state for each scene
+
+---
+
+## Phase 8: Vector Database Layer
+
+**Goal:** Semantic search over Codex entries
+
+### Tasks
+1. Install dependencies:
+   ```bash
+   npm install @lancedb/lancedb apache-arrow
+   npm install @xenova/transformers
+   ```
+
+2. Create vector DB module `src/main/vector-db/`:
+   - `embeddings.ts` - Generate embeddings using `@xenova/transformers`
+   - `index.ts` - LanceDB operations (create, insert, search)
+   - `cache.ts` - Manage vector cache in `%APPDATA%/ghostwriter/vectors/`
+
+3. Implement indexing pipeline:
+   - On project save, trigger background job:
+     - Loop through all `codex` entries
+     - Generate embedding for `entry.description`
+     - Upsert into LanceDB table
+   - Cache embeddings in `~/.ghostwriter/vectors/[projectId]/`
+
+4. Add IPC handlers:
+   ```typescript
+   ipcMain.handle('ai:search-lore', async (_, query: string, limit: number) => {
+     const embedding = await generateEmbedding(query)
+     const results = await vectorDb.search(embedding, limit)
+     return results
+   })
+   ```
+
+5. Build search UI:
+   - "Search Lore" input in Right Sidebar
+   - Display results with relevance scores
+   - Click result → Show full entity details
+
+**Deliverables:**
+- ✅ LanceDB integrated
+- ✅ Background indexing on save
+- ✅ Semantic search via IPC
+- ✅ Search UI component
+
+**Acceptance Criteria:**
+- Search "sword" → Returns weapon entity
+- Search "dark forest" → Returns location entity
+- Results ranked by semantic similarity
+
+---
+
+## Phase 9: AI Provider Abstraction
+
+**Goal:** Unified interface for multiple AI providers
+
+### Tasks
+1. Install dependencies:
+   ```bash
+   npm install openai @anthropic-ai/sdk
+   npm install eventsource-parser
+   npm install electron-store
+   ```
+
+2. Create provider abstraction `src/main/ai/providers/`:
+   - `base.ts` - Interface: `AIProvider` with methods `complete()`, `stream()`
+   - `openai.ts` - GPT-4/GPT-5 implementation
+   - `anthropic.ts` - Claude 3.5 Sonnet implementation
+   - `gemini.ts` - Gemini 1.5 Pro implementation (use `@google/generative-ai`)
+
+3. Implement provider features:
+   - Token counting
+   - Cost estimation
+   - Rate limiting
+   - Error handling with retries
+   - Streaming support
+
+4. Create settings UI `src/features/settings/`:
+   - API key inputs (stored in `electron-store`)
+   - Model selection dropdowns
+   - Test connection buttons
+   - Usage tracking (tokens, cost)
+
+5. Add IPC handlers:
+   ```typescript
+   ipcMain.handle('ai:set-api-key', async (_, provider, key) => { ... })
+   ipcMain.handle('ai:get-settings', async () => { ... })
+   ipcMain.handle('ai:test-connection', async (_, provider) => { ... })
+   ```
+
+**Deliverables:**
+- ✅ Multi-provider abstraction
+- ✅ Secure API key storage
+- ✅ Settings UI
+- ✅ Connection testing
+
+**Acceptance Criteria:**
+- Set OpenAI key → Test → Success
+- Switch to Claude → Key persists
+- Token usage tracked accurately
+
+---
+
+## Phase 10: LangGraph Orchestration
+
+**Goal:** Split-brain AI generation pipeline
+
+### Tasks
+1. Install LangGraph:
+   ```bash
+   npm install @langchain/core @langchain/openai @langchain/anthropic
+   npm install @langchain/google-genai
+   npm install langgraph
+   ```
+
+2. Create AI workflow `src/main/ai/graph.ts`:
+   ```typescript
+   // Node 1: Context Builder (Gemini/GPT-4)
+   async function buildContext(input: { sceneId: string, beat: string }) {
+     const sceneState = getSceneState(input.sceneId, currentProject)
+     const loreResults = await vectorDb.search(input.beat, 5)
+     return { sceneState, lore: loreResults, beat: input.beat }
+   }
+
+   // Node 2: Prose Drafter (Claude/GPT-4)
+   async function generateProse(context: ContextPacket) {
+     const prompt = buildPrompt(context)
+     return await proseModel.stream(prompt)
+   }
+
+   // Node 3: Consistency Critic (Optional)
+   async function critique(context: ContextPacket, prose: string) {
+     // Check for contradictions
+   }
+   ```
+
+3. Implement streaming:
+   - IPC handler: `ai:generate-prose` triggers workflow
+   - Stream chunks via: `webContents.send('ai:stream-chunk', chunk)`
+   - Renderer appends chunks to Tiptap in real-time
+
+4. Add UI controls:
+   - "Generate" button on scene cards
+   - Loading state with cancel button
+   - Regenerate/Edit options
+   - Token usage display
+
+**Deliverables:**
+- ✅ 3-node LangGraph workflow
+- ✅ Streaming prose generation
+- ✅ Context-aware prompts
+- ✅ UI integration
+
+**Acceptance Criteria:**
+- Click "Generate" → Stream text appears in editor
+- AI respects entity states from temporal engine
+- Cancel works mid-generation
+
+---
+
+## Phase 11: Export & Interoperability
+
+**Goal:** Export manuscripts to multiple formats
+
+### Tasks
+1. Install dependencies:
+   ```bash
+   npm install marked turndown
+   npm install docx
+   npm install jspdf html2canvas
+   ```
+
+2. Create export module `src/features/export/`:
+   - `markdown.ts` - Export to `.md`
+   - `docx.ts` - Export to Word format
+   - `pdf.ts` - Export to PDF
+   - `fountain.ts` - Export to Final Draft format
+
+3. Implement export logic:
+   - Traverse manuscript tree
+   - Flatten or preserve hierarchy (user choice)
+   - Inject metadata (title page, TOC, word count)
+   - Handle images in assets folder
+
+4. Add backup system:
+   - Auto-backup on save (keep last 10 versions)
+   - Store in `[ProjectName]_backups/`
+   - Restore UI: "Revert to backup..."
+
+5. Build export UI:
+   - "File → Export..." menu
+   - Format selection dialog
+   - Options: Include beats, Include entity info, etc.
+   - Progress indicator for large exports
+
+**Deliverables:**
+- ✅ Export to Markdown, DOCX, PDF, Fountain
+- ✅ Auto-backup system
+- ✅ Restore from backup UI
+- ✅ Metadata injection
+
+**Acceptance Criteria:**
+- Export novel → Open in Word → Formatting preserved
+- Restore backup → Project state reverts
+- Large export completes without freezing UI
+
+---
+
+## Phase 12: Testing, Polish & Distribution
+
+**Goal:** Production-ready application with installers
+
+### Tasks
+1. Install testing tools:
+   ```bash
+   npm install -D vitest @vitest/ui @testing-library/react
+   npm install -D @testing-library/jest-dom @testing-library/user-event
+   npm install -D playwright
+   ```
+
+2. Write tests:
+   - Unit tests: `electron/project/*.test.ts` (file operations, validation)
+   - Store tests: `src/stores/*.test.ts` (Zustand actions)
+   - Component tests: `src/**/*.test.tsx` (UI interactions)
+   - E2E tests: `e2e/workflows.spec.ts` (create → edit → save → reopen)
+
+3. Add keyboard shortcuts:
+   - `Cmd+N` - New project
+   - `Cmd+O` - Open project
+   - `Cmd+S` - Save project
+   - `Cmd+Shift+E` - Export
+   - `Cmd+K` - Search lore
+   - `Cmd+G` - Generate prose
+
+4. Polish UI:
+   - Loading skeletons for slow operations
+   - Error boundaries with helpful messages
+   - Onboarding tour for first launch
+   - Dark mode support
+
+5. Configure distribution:
+   - Update `electron-builder.json5`:
+     - macOS: DMG + auto-update
+     - Windows: NSIS installer + auto-update
+     - Linux: AppImage + .deb
+   - Set up code signing
+   - Create update server (or use GitHub releases)
+
+6. Create documentation:
+   - `docs/USER_GUIDE.md` - End-user documentation
+   - `docs/API.md` - Developer API reference
+   - `docs/ARCHITECTURE.md` - System architecture
+   - `README.md` - Quick start guide
+
+**Deliverables:**
+- ✅ Test coverage >70%
+- ✅ Keyboard shortcuts implemented
+- ✅ Dark mode support
+- ✅ Installers for all platforms
+- ✅ Complete documentation
+
+**Acceptance Criteria:**
+- All tests pass
+- App installs on macOS/Windows/Linux
+- Auto-update works
+- User guide covers all features
+
+---
+
+## Risk Mitigation
+
+### High-Risk Items
+
+1. **LanceDB Native Bindings**
+   - **Risk:** May not compile for all Electron targets
+   - **Mitigation:** Test on all platforms early; fallback to `vectra` or `chromadb-client` if issues arise
+
+2. **AI Provider Costs**
+   - **Risk:** High token usage could be expensive for users
+   - **Mitigation:** Implement token budgets, caching, and local model options (Ollama integration)
+
+3. **Large File Performance**
+   - **Risk:** 500+ page manuscripts may cause UI lag
+   - **Mitigation:** Implement virtual scrolling, lazy loading, and Web Workers for background processing
+
+### Medium-Risk Items
+
+1. **Cross-Platform File Paths**
+   - Use `path.join()` and `path.resolve()` consistently
+   - Test on Windows, macOS, Linux
+
+2. **IPC Performance**
+   - Stream large payloads instead of single messages
+   - Use `Buffer` for binary data
+
+3. **State Synchronization**
+   - Implement optimistic updates with rollback
+   - Add conflict resolution for multi-window scenarios
+
+---
+
+## Success Metrics
+
+- [ ] Can create a project, add 10 characters, write 5 scenes, and export to DOCX in <10 minutes
+- [ ] AI generation completes in <30 seconds for 500-word scene
+- [ ] Vector search returns relevant results in <500ms
+- [ ] No data loss on crash (auto-save works)
+- [ ] Installers build successfully for macOS, Windows, Linux
+- [ ] App launches in <3 seconds
+- [ ] Test coverage >70% for critical paths
+
+---
+
+## Open Questions for Refinement
+
+1. **AI Model Selection**
+   - TDD spec mentions GPT-5.1 (unreleased). Use GPT-4 Turbo initially?
+   - Gemini 3 → Use Gemini 1.5 Pro instead?
+
+2. **Editor Choice**
+   - Tiptap (rich text) vs. CodeMirror (code editor feel) vs. ProseMirror (custom)?
+   - Should beats be plain text or rich text?
+
+3. **Vector Store**
+   - LanceDB (powerful but native bindings) vs. Vectra (pure JS but limited)?
+   - Fallback strategy if LanceDB fails?
+
+4. **Multi-Window Support**
+   - Should users be able to open multiple scenes in separate windows?
+   - How to sync state across windows?
+
+5. **Collaboration**
+   - Future phase: Real-time collaboration over WebRTC/CRDT?
+   - Git-based workflow for version control?
+
+6. **Localization**
+   - Support multiple languages from start, or add later?
+   - Use `i18next` or built-in `Intl`?
+
+---
+
+## Next Immediate Steps
+
+1. Update `package.json` name to `"ghostwriter-desktop"`
+2. Install Phase 1 dependencies
+3. Define types in `electron/project/types.ts`
+4. Create initial Zustand stores
+5. Test end-to-end: Create project → Save → Load → Verify

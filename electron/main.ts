@@ -1,0 +1,490 @@
+import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import log from 'electron-log'
+import {
+  create_project,
+  load_project,
+  save_project,
+  validate_project,
+  copy_image_asset,
+  create_dir,
+  create_file,
+  write_file,
+  read_file,
+  delete_file,
+} from './project/index.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+// Configure logging
+log.transports.file.level = 'info'
+log.transports.console.level = 'debug'
+
+// The built directory structure
+//
+// ├─┬─┬ dist
+// │ │ └── index.html
+// │ │
+// │ ├─┬ dist-electron
+// │ │ ├── main.js
+// │ │ └── preload.mjs
+// │
+process.env.APP_ROOT = path.join(__dirname, '..')
+
+// 🚧 Use ['ENV_NAME'] avoid vite:define plugin - Vite@2.x
+export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
+export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron')
+export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
+
+process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
+
+let win: BrowserWindow | null
+
+// =============================================================================
+// APPLICATION MENU
+// =============================================================================
+
+function createApplicationMenu() {
+  const template: Electron.MenuItemConstructorOptions[] = [
+    // File Menu
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'New Project',
+          accelerator: 'CmdOrCtrl+N',
+          click: () => {
+            win?.webContents.send('menu:new-project')
+          }
+        },
+        {
+          label: 'Open Project...',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => {
+            win?.webContents.send('menu:open-project')
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Save Project',
+          accelerator: 'CmdOrCtrl+S',
+          click: () => {
+            win?.webContents.send('menu:save-project')
+          }
+        },
+        {
+          label: 'Save Project As...',
+          accelerator: 'CmdOrCtrl+Shift+S',
+          click: () => {
+            win?.webContents.send('menu:save-project-as')
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Close Project',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => {
+            win?.webContents.send('menu:close-project')
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Exit',
+          accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Alt+F4',
+          click: () => {
+            app.quit()
+          }
+        }
+      ]
+    },
+    // Edit Menu
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'delete' },
+        { type: 'separator' },
+        { role: 'selectAll' }
+      ]
+    },
+    // View Menu
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }
+      ]
+    },
+    // Project Menu
+    {
+      label: 'Project',
+      submenu: [
+        {
+          label: 'Add Character',
+          accelerator: 'CmdOrCtrl+Shift+C',
+          click: () => {
+            win?.webContents.send('menu:add-entity', 'character')
+          }
+        },
+        {
+          label: 'Add Location',
+          accelerator: 'CmdOrCtrl+Shift+L',
+          click: () => {
+            win?.webContents.send('menu:add-entity', 'location')
+          }
+        },
+        {
+          label: 'Add Item',
+          accelerator: 'CmdOrCtrl+Shift+I',
+          click: () => {
+            win?.webContents.send('menu:add-entity', 'item')
+          }
+        },
+        {
+          label: 'Add Lore',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => {
+            win?.webContents.send('menu:add-entity', 'lore')
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'New Scene',
+          accelerator: 'CmdOrCtrl+Shift+N',
+          click: () => {
+            win?.webContents.send('menu:add-node', 'scene')
+          }
+        },
+        {
+          label: 'New Chapter',
+          click: () => {
+            win?.webContents.send('menu:add-node', 'chapter')
+          }
+        }
+      ]
+    },
+    // Window Menu
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        ...(process.platform === 'darwin' ? [
+          { type: 'separator' as const },
+          { role: 'front' as const },
+          { type: 'separator' as const },
+          { role: 'window' as const }
+        ] : [
+          { role: 'close' as const }
+        ])
+      ]
+    },
+    // Help Menu
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'About Ghostwriter',
+          click: () => {
+            dialog.showMessageBox(win!, {
+              type: 'info',
+              title: 'About Ghostwriter Desktop',
+              message: 'Ghostwriter Desktop',
+              detail: 'A local-first creative writing IDE with AI assistance.\nVersion 1.0.0\n\nBuilt with Electron, React, and TypeScript.'
+            })
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Documentation',
+          click: () => {
+            win?.webContents.send('menu:show-docs')
+          }
+        }
+      ]
+    }
+  ]
+
+  const menu = Menu.buildFromTemplate(template)
+  Menu.setApplicationMenu(menu)
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 768,
+    icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.mjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  })
+
+  // Create application menu
+  createApplicationMenu()
+
+  // Test active push message to Renderer-process.
+  win.webContents.on('did-finish-load', () => {
+    win?.webContents.send('main-process-message', (new Date).toLocaleString())
+  })
+
+  if (VITE_DEV_SERVER_URL) {
+    win.loadURL(VITE_DEV_SERVER_URL)
+  } else {
+    // win.loadFile('dist/index.html')
+    win.loadFile(path.join(RENDERER_DIST, 'index.html'))
+  }
+}
+
+// =============================================================================
+// IPC HANDLERS - PROJECT OPERATIONS
+// =============================================================================
+
+/**
+ * Create a new project
+ */
+ipcMain.handle('project:create', async (_, { title, author }: { title: string; author: string }) => {
+  try {
+    log.info(`Creating new project: ${title} by ${author}`)
+    const project = await create_project(title, author)
+    return { success: true, data: project }
+  } catch (error) {
+    log.error('Failed to create project:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Open an existing project
+ */
+ipcMain.handle('project:open', async (_, { filePath }: { filePath?: string } = {}) => {
+  try {
+    // If no filePath provided, show file picker dialog
+    let targetPath = filePath
+    if (!targetPath) {
+      const result = await dialog.showOpenDialog(win!, {
+        title: 'Open Ghostwriter Project',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Ghostwriter Projects', extensions: ['ghost'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, canceled: true }
+      }
+      targetPath = result.filePaths[0]
+    }
+
+    log.info(`Opening project: ${targetPath}`)
+    const project = await load_project(targetPath!)
+    return { success: true, data: project, filePath: targetPath }
+  } catch (error) {
+    log.error('Failed to open project:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Save project to file
+ */
+ipcMain.handle('project:save', async (_, { filePath, data }: { filePath?: string; data: any }) => {
+  try {
+    // If no filePath provided, show save dialog
+    let targetPath = filePath
+    if (!targetPath) {
+      const result = await dialog.showSaveDialog(win!, {
+        title: 'Save Ghostwriter Project',
+        defaultPath: `${data.manifest.title}.ghost`,
+        filters: [
+          { name: 'Ghostwriter Projects', extensions: ['ghost'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || !result.filePath) {
+        return { success: false, canceled: true }
+      }
+      targetPath = result.filePath
+    }
+
+    log.info(`Saving project: ${targetPath}`)
+    await save_project(targetPath!, data)
+    const savedAt = new Date().toISOString()
+    return { success: true, savedAt, filePath: targetPath }
+  } catch (error) {
+    log.error('Failed to save project:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Validate project data
+ */
+ipcMain.handle('project:validate', async (_, { data }: { data: unknown }) => {
+  try {
+    const result = validate_project(data)
+    return result
+  } catch (error) {
+    log.error('Validation error:', error)
+    return { valid: false, errors: [(error as Error).message] }
+  }
+})
+
+// =============================================================================
+// IPC HANDLERS - ASSET OPERATIONS
+// =============================================================================
+
+/**
+ * Copy image to project assets folder
+ */
+ipcMain.handle('assets:copy-image', async (_, { sourcePath, projectPath }: { sourcePath?: string; projectPath: string }) => {
+  try {
+    // If no sourcePath provided, show file picker dialog
+    let targetSource = sourcePath
+    if (!targetSource) {
+      const result = await dialog.showOpenDialog(win!, {
+        title: 'Select Image',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, canceled: true }
+      }
+      targetSource = result.filePaths[0]
+    }
+
+    log.info(`Copying image asset: ${targetSource}`)
+    const result = await copy_image_asset(targetSource!, projectPath)
+    return { success: true, ...result }
+  } catch (error) {
+    log.error('Failed to copy image:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+// =============================================================================
+// IPC HANDLERS - FILE OPERATIONS
+// =============================================================================
+
+/**
+ * Create a file
+ */
+ipcMain.handle('file:create', async (_, { path, content }: { path: string; content: string }) => {
+  try {
+    const result = await create_file(path, content)
+    return { success: true, path: result }
+  } catch (error) {
+    log.error('Failed to create file:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Write to a file
+ */
+ipcMain.handle('file:write', async (_, { path, content }: { path: string; content: string }) => {
+  try {
+    const result = await write_file(path, content)
+    return { success: true, path: result }
+  } catch (error) {
+    log.error('Failed to write file:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Read a file
+ */
+ipcMain.handle('file:read', async (_, { path }: { path: string }) => {
+  try {
+    const content = await read_file(path)
+    return { success: true, content }
+  } catch (error) {
+    log.error('Failed to read file:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Delete a file
+ */
+ipcMain.handle('file:delete', async (_, { path }: { path: string }) => {
+  try {
+    const result = await delete_file(path)
+    return { success: true, path: result }
+  } catch (error) {
+    log.error('Failed to delete file:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Choose a directory
+ */
+ipcMain.handle('file:choose-directory', async () => {
+  try {
+    const result = await dialog.showOpenDialog(win!, {
+      title: 'Choose Project Location',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+      return { success: false, canceled: true }
+    }
+    return { success: true, path: result.filePaths[0] }
+  } catch (error) {
+    log.error('Failed to choose directory:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Create a directory
+ */
+ipcMain.handle('file:create-directory', async (_, { path }: { path: string }) => {
+  try {
+    const result = await create_dir(path)
+    return { success: true, path: result }
+  } catch (error) {
+    log.error('Failed to create directory:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+// Quit when all windows are closed, except on macOS. There, it's common
+// for applications and their menu bar to stay active until the user quits
+// explicitly with Cmd + Q.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+    win = null
+  }
+})
+
+app.on('activate', () => {
+  // On OS X it's common to re-create a window in the app when the
+  // dock icon is clicked and there are no other windows open.
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow()
+  }
+})
+
+app.whenReady().then(createWindow)

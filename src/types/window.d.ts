@@ -1,0 +1,64 @@
+import { GhostFile } from '../../electron/project/types'
+
+export interface ProjectResult {
+  success: boolean
+  data?: GhostFile
+  filePath?: string
+  savedAt?: string
+  canceled?: boolean
+  error?: string
+}
+
+export interface ValidationResult {
+  valid: boolean
+  errors?: string[]
+}
+
+export interface AssetResult {
+  success: boolean
+  relativePath?: string
+  absolutePath?: string
+  canceled?: boolean
+  error?: string
+}
+
+export interface FileResult {
+  success: boolean
+  path?: string
+  content?: string
+  canceled?: boolean
+  error?: string
+}
+
+declare global {
+  interface Window {
+    ipcRenderer: {
+      on(channel: string, listener: (event: any, ...args: any[]) => void): void
+      off(channel: string, listener?: (...args: any[]) => void): void
+      send(channel: string, ...args: any[]): void
+      invoke(channel: string, ...args: any[]): Promise<any>
+    }
+    
+    ghostwriter: {
+      project: {
+        create(title: string, author: string): Promise<ProjectResult>
+        open(filePath?: string): Promise<ProjectResult>
+        save(filePath: string | undefined, data: GhostFile): Promise<ProjectResult>
+        validate(data: unknown): Promise<ValidationResult>
+      }
+      assets: {
+        copyImage(sourcePath: string | undefined, projectPath: string): Promise<AssetResult>
+      }
+      file: {
+        create(path: string, content: string): Promise<FileResult>
+        write(path: string, content: string): Promise<FileResult>
+        read(path: string): Promise<FileResult>
+        delete(path: string): Promise<FileResult>
+        chooseDirectory(): Promise<FileResult>
+        createDirectory(path: string): Promise<FileResult>
+      }
+    }
+  }
+}
+
+export {}
