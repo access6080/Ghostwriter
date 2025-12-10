@@ -27,15 +27,15 @@ export function CodexPanel() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-gray-900">
+    <div className="h-full flex flex-col bg-[#0A0A0C]">
       {/* Main Tab Bar */}
-      <div className="flex border-b border-gray-800">
+      <div className="flex border-b border-gray-800/50">
         <button
           onClick={() => setActiveTab('codex')}
-          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-all hover-glow ${
             activeTab === 'codex'
-              ? 'text-white border-b-2 border-blue-500 bg-gray-800/50'
-              : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+              ? 'text-white border-b-2 border-gold bg-gold/5'
+              : 'text-gray-400 hover:text-gold hover:bg-gold/5'
           }`}
         >
           <BookMarked className="w-4 h-4" />
@@ -43,10 +43,10 @@ export function CodexPanel() {
         </button>
         <button
           onClick={() => setActiveTab('state')}
-          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-all hover-glow ${
             activeTab === 'state'
-              ? 'text-white border-b-2 border-purple-500 bg-gray-800/50'
-              : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+              ? 'text-white border-b-2 border-gold bg-gold/5'
+              : 'text-gray-400 hover:text-gold hover:bg-gold/5'
           }`}
         >
           <Sparkles className="w-4 h-4" />
@@ -59,10 +59,10 @@ export function CodexPanel() {
         {activeTab === 'codex' && (
           <>
             {/* Collapsible Search */}
-            <div className="border-b border-gray-800">
+            <div className="border-b border-gray-800/50">
               <button
                 onClick={() => setSearchExpanded(!searchExpanded)}
-                className="w-full px-4 py-2 flex items-center justify-between text-xs text-gray-400 hover:text-white hover:bg-gray-800/30 transition-colors"
+                className="w-full px-4 py-2 flex items-center justify-between text-xs text-gray-400 hover:text-gold hover:bg-gold/5 transition-all"
               >
                 <span>Search Lore</span>
                 <span className={`transition-transform ${searchExpanded ? 'rotate-180' : ''}`}>▼</span>
@@ -81,13 +81,13 @@ export function CodexPanel() {
         {activeTab === 'state' && (
           <>
             {/* State Sub-tabs */}
-            <div className="flex border-b border-gray-800 bg-gray-850">
+            <div className="flex border-b border-gray-800/50 bg-gray-900/50">
               <button
                 onClick={() => setStateSubTab('timeline')}
-                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                className={`flex-1 px-3 py-2 text-xs font-medium transition-all hover-glow ${
                   stateSubTab === 'timeline'
-                    ? 'text-white bg-gray-800/50 border-b-2 border-purple-400'
-                    : 'text-gray-500 hover:text-gray-300'
+                    ? 'text-white bg-gold/5 border-b-2 border-gold'
+                    : 'text-gray-500 hover:text-gold'
                 }`}
               >
                 Timeline
@@ -97,11 +97,11 @@ export function CodexPanel() {
                   if (activeSceneId) setStateSubTab('scene')
                 }}
                 disabled={!activeSceneId}
-                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                className={`flex-1 px-3 py-2 text-xs font-medium transition-all hover-glow ${
                   stateSubTab === 'scene'
-                    ? 'text-white bg-gray-800/50 border-b-2 border-purple-400'
+                    ? 'text-white bg-gold/5 border-b-2 border-gold'
                     : activeSceneId
-                    ? 'text-gray-500 hover:text-gray-300'
+                    ? 'text-gray-500 hover:text-gold'
                     : 'text-gray-700 cursor-not-allowed'
                 }`}
                 title={!activeSceneId ? 'Select a scene to view its state' : undefined}

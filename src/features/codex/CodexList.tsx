@@ -57,7 +57,7 @@ export function CodexList() {
             placeholder="Search entities..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-gray-800 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+            className="w-full pl-10 pr-4 py-2 bg-gray-800 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30"
           />
         </div>
 
@@ -66,7 +66,7 @@ export function CodexList() {
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as EntityType | 'all')}
-            className="flex-1 px-3 py-2 bg-gray-800 border border-gray-700 rounded text-sm text-white focus:outline-none focus:border-blue-500"
+            className="flex-1 px-3 py-2 bg-gray-800 border border-gray-700 rounded text-sm text-white focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30"
           >
             <option value="all">All Types</option>
             <option value="character">Characters</option>
@@ -82,7 +82,7 @@ export function CodexList() {
             setEditingEntry(null)
             setShowForm(true)
           }}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-sm font-medium transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gold/20 hover:bg-gold/30 border border-gold/40 rounded text-gold font-medium transition-all hover-glow"
         >
           <Plus className="w-4 h-4" />
           Add Entity
@@ -100,12 +100,12 @@ export function CodexList() {
             {filteredEntries.map((entry) => (
               <div
                 key={entry.id}
-                className="p-3 bg-gray-800 border border-gray-700 rounded hover:border-blue-500 transition-colors"
+                className="p-3 bg-gray-800 border border-gray-700 rounded hover:border-gold/50 hover-glow transition-all"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs px-2 py-1 bg-blue-900 text-blue-200 rounded">
+                      <span className="text-xs px-2 py-1 bg-gold/20 text-gold border border-gold/30 rounded">
                         {entry.type}
                       </span>
                       <h3 className="font-medium text-white truncate">{entry.name}</h3>

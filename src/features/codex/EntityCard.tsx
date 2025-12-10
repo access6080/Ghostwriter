@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { CodexEntry } from '../../../electron/project/types'
 
@@ -12,14 +13,19 @@ export function EntityCard({ entry, onEdit, onDelete }: EntityCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
 
   return (
-    <div className="bg-gray-800 border border-gray-700 rounded hover:border-blue-500 transition-colors overflow-hidden">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="bg-gray-800 border border-gray-700 rounded hover:border-gold/50 hover-glow transition-all overflow-hidden"
+    >
       <button
         onClick={() => setIsExpanded(!isExpanded)}
         className="w-full p-4 flex items-start justify-between text-left hover:bg-gray-700/50 transition-colors"
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs px-2 py-1 bg-blue-900 text-blue-200 rounded whitespace-nowrap">
+            <span className="text-xs px-2 py-1 bg-gold/20 text-gold border border-gold/30 rounded whitespace-nowrap">
               {entry.type}
             </span>
             <h3 className="font-semibold text-white truncate">{entry.name}</h3>
@@ -96,6 +102,6 @@ export function EntityCard({ entry, onEdit, onDelete }: EntityCardProps) {
           </div>
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }

@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { Plus, Trash2, GripVertical, ChevronRight, ChevronDown } from 'lucide-react'
+import { motion } from 'framer-motion'
 import {
   DndContext,
   closestCenter,
@@ -129,16 +130,16 @@ function TreeNode({
   const isDragOver = dragOverNodeId === node.id
 
   // Get type badge letter and color
-  const getTypeBadge = (type: NodeType): { letter: string; color: string } => {
+  const getTypeBadge = (type: NodeType) => {
     switch (type) {
       case 'book':
-        return { letter: 'B', color: 'text-blue-400' }
+        return { letter: 'B', color: 'text-gold' }
       case 'act':
-        return { letter: 'A', color: 'text-green-400' }
+        return { letter: 'A', color: 'text-gold/90' }
       case 'chapter':
-        return { letter: 'C', color: 'text-yellow-400' }
+        return { letter: 'C', color: 'text-gold/80' }
       case 'scene':
-        return { letter: 'S', color: 'text-purple-400' }
+        return { letter: 'S', color: 'text-gold/70' }
       default:
         return { letter: '?', color: 'text-gray-400' }
     }
@@ -148,10 +149,12 @@ function TreeNode({
 
   return (
     <div ref={setNodeRef} style={style}>
-      <div
+      <motion.div
+        initial={{ opacity: 0, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
         className={`flex items-center gap-2 px-2 py-1.5 my-0.5 rounded hover:bg-gray-800 transition-colors ${
-          isScene && activeSceneId === node.id ? 'bg-blue-900 border border-blue-700' : ''
-        } ${isDragOver ? 'ring-2 ring-blue-500 bg-blue-900/20' : ''}`}
+          isScene && activeSceneId === node.id ? 'bg-gold/10 border border-gold/30' : ''
+        } ${isDragOver ? 'ring-2 ring-gold bg-gold/5' : ''}`}
       >
         {/* Drag Handle */}
         <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing">
@@ -186,7 +189,7 @@ function TreeNode({
               onOpenCombinedView(node.id, node.type as TabType)
             }
           }}
-          className="flex-1 text-left text-sm text-white hover:text-blue-300 transition-colors truncate"
+          className="flex-1 text-left text-sm text-white hover:text-gold transition-colors truncate"
           title={node.type === 'scene' ? 'Click to edit' : 'Double-click to view combined content'}
         >
           {node.title}
@@ -200,7 +203,7 @@ function TreeNode({
         {/* Word Count */}
         {node.wordCount !== undefined && node.wordCount > 0 && (
           <span className="text-xs text-gray-500">
-            {node.wordCount.toLocaleString()} words
+            {node.wordCount.toLocaleString()}w
           </span>
         )}
 
@@ -212,26 +215,31 @@ function TreeNode({
                 node.type === 'book' ? 'act' : node.type === 'act' ? 'chapter' : 'scene'
               onAddChild(node.id, nextType)
             }}
-            className="p-1 hover:bg-gray-700 rounded transition-colors"
+            className="p-1 hover:bg-gold/10 rounded transition-colors"
             title={`Add ${node.type === 'book' ? 'act' : node.type === 'act' ? 'chapter' : 'scene'}`}
           >
-            <Plus className="w-3 h-3 text-gray-400 hover:text-blue-400" />
+            <Plus className="w-3 h-3 text-gray-400 hover:text-gold" />
           </button>
         )}
 
         {/* Delete Button */}
         <button
           onClick={() => onDelete(node.id)}
-          className="p-1 hover:bg-gray-700 rounded transition-colors"
+          className="p-1 hover:bg-red-900/20 rounded transition-colors"
           title="Delete"
         >
           <Trash2 className="w-3 h-3 text-gray-400 hover:text-red-400" />
         </button>
-      </div>
+      </motion.div>
 
       {/* Children */}
       {hasChildren && isExpanded && (
-        <div className="ml-4 border-l border-gray-700">
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          className="ml-4 border-l border-gold/20"
+        >
           {node.children.map((child) => (
             <TreeNode
               key={child.id}
@@ -246,7 +254,7 @@ function TreeNode({
               dragOverNodeId={dragOverNodeId}
             />
           ))}
-        </div>
+        </motion.div>
       )}
     </div>
   )
@@ -410,13 +418,13 @@ export function BeatSheet() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-gray-900">
+    <div className="h-full flex flex-col bg-[#0A0A0C]">
       {/* Header */}
-      <div className="p-4 border-b border-gray-800">
+      <div className="p-4 border-b border-gray-800/50">
         <h2 className="text-lg font-semibold mb-3 text-white">Beat Sheet</h2>
         <button
           onClick={handleQuickAdd}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-sm font-medium transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gold/20 hover:bg-gold/30 border border-gold/40 rounded text-gold font-medium transition-all hover-glow"
         >
           <Plus className="w-4 h-4" />
           Add Book

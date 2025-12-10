@@ -86,7 +86,7 @@ export function StateTimeline({ entityId }: StateTimelineProps) {
       {/* Header */}
       <div className="p-3 border-b border-gray-800">
         <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-          <Clock className="w-4 h-4 text-blue-400" />
+          <Clock className="w-4 h-4 text-gold" />
           State Timeline
         </h3>
         <p className="text-xs text-gray-500 mt-1">
@@ -120,9 +120,9 @@ export function StateTimeline({ entityId }: StateTimelineProps) {
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        entity.type === 'character' ? 'bg-blue-400' :
-                        entity.type === 'location' ? 'bg-green-400' :
-                        entity.type === 'item' ? 'bg-yellow-400' : 'bg-purple-400'
+                        entity.type === 'character' ? 'bg-gold' :
+                        entity.type === 'location' ? 'bg-gold/90' :
+                        entity.type === 'item' ? 'bg-gold/80' : 'bg-gold/70'
                       }`} />
                       <span className="text-sm text-white truncate">{entity.name}</span>
                       <span className="text-xs text-gray-500">
@@ -150,8 +150,8 @@ export function StateTimeline({ entityId }: StateTimelineProps) {
                             className={`absolute top-0 h-full cursor-pointer transition-colors ${
                               hasChange 
                                 ? isSelected 
-                                  ? 'bg-purple-400' 
-                                  : 'bg-purple-600 hover:bg-purple-500' 
+                                  ? 'bg-gold' 
+                                  : 'bg-gold/60 hover:bg-gold/50' 
                                 : 'hover:bg-gray-700'
                             }`}
                             style={{
@@ -178,11 +178,11 @@ export function StateTimeline({ entityId }: StateTimelineProps) {
                           key={`${change.sceneId}-${index}`}
                           onClick={() => handleJumpToScene(change.sceneId, change.sceneTitle)}
                           className={`w-full text-left p-2 rounded hover:bg-gray-800 transition-colors ${
-                            selectedSceneId === change.sceneId ? 'bg-gray-800 ring-1 ring-purple-500' : ''
+                            selectedSceneId === change.sceneId ? 'bg-gray-800 ring-1 ring-gold/50' : ''
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
-                            <MapPin className="w-3 h-3 text-purple-400" />
+                            <MapPin className="w-3 h-3 text-gold" />
                             <span className="text-xs text-white font-medium">
                               {change.sceneTitle}
                             </span>
@@ -190,7 +190,7 @@ export function StateTimeline({ entityId }: StateTimelineProps) {
                           <div className="pl-5 space-y-0.5">
                             {change.changedKeys.map(key => (
                               <div key={key} className="text-xs text-gray-400 flex gap-2">
-                                <span className="text-purple-300">{key}:</span>
+                                <span className="text-gold">{key}:</span>
                                 <span className="text-white font-mono">
                                   {typeof change.newValues[key] === 'object'
                                     ? JSON.stringify(change.newValues[key])

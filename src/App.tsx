@@ -139,26 +139,29 @@ function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-gray-950 text-white">
+    <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
+      {/* Animated Gradient Mesh Background */}
+      <div className="gradient-mesh" />
+      
       {/* Show Welcome Screen if no project is loaded */}
       {!currentProject ? (
         <WelcomeScreen />
       ) : (
         <>
-          {/* Main 3-Pane Layout */}
-          <div className="flex-1 flex overflow-hidden">
-            {/* Left Sidebar - Beat Sheet */}
-            <div className="w-80 border-r border-gray-800 flex flex-col">
+          {/* Main 3-Pane Layout - Floating Panels */}
+          <div className="flex-1 flex gap-4 p-4 relative z-10">
+            {/* Left Sidebar - Beat Sheet (Glass Panel) */}
+            <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
               <BeatSheet />
             </div>
 
-            {/* Center - Prose Editor */}
-            <div className="flex-1 flex flex-col">
+            {/* Center - Prose Editor (Elevated) */}
+            <div className="flex-1 flex flex-col bg-[#0A0A0C] rounded-xl shadow-2xl border border-gray-800/50">
               <ProseEditor />
             </div>
 
-            {/* Right Sidebar - Codex */}
-            <div className="w-80 border-l border-gray-800 flex flex-col">
+            {/* Right Sidebar - Codex (Glass Panel) */}
+            <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
               <CodexPanel />
             </div>
           </div>

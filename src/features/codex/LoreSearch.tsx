@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Search, Loader2, X } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { useProjectStore } from '../../stores/project'
 
 interface SearchResult {
@@ -172,8 +173,8 @@ export function LoreSearch() {
                 onClick={() => setSelectedType(type)}
                 className={`px-2 py-0.5 rounded text-xs capitalize ${
                   selectedType === type
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-gray-800 text-gray-400 hover:text-white'
+                    ? 'bg-gold/30 text-white border border-gold/50'
+                    : 'bg-gray-800 text-gray-400 hover:text-gold'
                 }`}
               >
                 {type}
@@ -189,7 +190,7 @@ export function LoreSearch() {
             <button
               onClick={rebuildIndex}
               disabled={loading}
-              className="text-purple-400 hover:text-purple-300 disabled:opacity-50"
+              className="text-gold hover:text-gold/80 disabled:opacity-50"
             >
               Rebuild
             </button>
@@ -221,9 +222,12 @@ export function LoreSearch() {
 
         {results.length > 0 && (
           <div className="divide-y divide-gray-800">
-            {results.map((result) => (
-              <button
+            {results.map((result, index) => (
+              <motion.button
                 key={result.entityId}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: index * 0.05, duration: 0.2 }}
                 onClick={() => handleSelectResult(result)}
                 className="w-full p-2.5 text-left hover:bg-gray-800/50 transition-colors"
               >
@@ -234,7 +238,7 @@ export function LoreSearch() {
                       {result.type}
                     </span>
                   </div>
-                  <div className="text-xs text-purple-400 shrink-0">
+                  <div className="text-xs text-gold shrink-0">
                     {Math.round(result.score * 100)}%
                   </div>
                 </div>
@@ -246,7 +250,7 @@ export function LoreSearch() {
                 )}
 
                 <p className="text-xs text-gray-400 line-clamp-2">{result.description}</p>
-              </button>
+              </motion.button>
             ))}
           </div>
         )}

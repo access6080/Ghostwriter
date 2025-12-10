@@ -63,7 +63,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-900 rounded-lg border border-gray-800 w-full max-w-md max-h-[90vh] overflow-y-auto">
+      <div className="glass-panel w-full max-w-md max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 flex items-center justify-between p-4 border-b border-gray-800 bg-gray-900">
           <h2 className="text-lg font-semibold">
@@ -88,7 +88,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as EntityType)}
-                className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30"
               >
                 <option value="character">Character</option>
                 <option value="location">Location</option>
@@ -108,7 +108,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Entity name"
-              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30"
             />
           </div>
 
@@ -122,7 +122,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Entity description"
               rows={4}
-              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-none"
+              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30 resize-none"
             />
           </div>
 
@@ -138,7 +138,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
                 onChange={(e) => setAliasInput(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddAlias())}
                 placeholder="Add alias (e.g., nickname)"
-                className="flex-1 px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+                className="flex-1 px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30 text-sm"
               />
               <button
                 type="button"
@@ -181,7 +181,7 @@ export function CodexForm({ entry, onClose }: CodexFormProps) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors disabled:opacity-50"
+              className="flex-1 px-4 py-2 bg-gold/20 hover:bg-gold/30 border border-gold/40 rounded text-gold font-medium transition-all hover-glow disabled:opacity-50"
             >
               {isSubmitting ? 'Saving...' : entry ? 'Update' : 'Create'}
             </button>

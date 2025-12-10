@@ -58,7 +58,7 @@ export function CreateProjectDialog({ onClose }: CreateProjectDialogProps) {
       onClick={onClose}
     >
       <div
-        className="bg-gray-900 border border-gray-700 rounded-lg w-full max-w-lg mx-4 shadow-2xl"
+        className="glass-panel w-full max-w-lg mx-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -87,7 +87,7 @@ export function CreateProjectDialog({ onClose }: CreateProjectDialogProps) {
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="My Novel"
-              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30 transition-all"
               autoFocus
             />
           </div>
@@ -149,7 +149,7 @@ export function CreateProjectDialog({ onClose }: CreateProjectDialogProps) {
           <button
             onClick={handleCreate}
             disabled={isCreating || !projectName.trim() || !author.trim() || !location}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:text-gray-500 rounded font-medium transition-colors"
+            className="px-4 py-2 bg-gold/20 hover:bg-gold/30 disabled:bg-gray-700 disabled:text-gray-500 border border-gold/40 rounded text-gold font-medium transition-all hover-glow"
           >
             {isCreating ? 'Creating...' : 'Create Project'}
           </button>

@@ -24,13 +24,13 @@ export function EditorTabs() {
   const getTabColor = (type: TabType) => {
     switch (type) {
       case 'scene':
-        return 'text-purple-400'
+        return 'text-gold/70'
       case 'chapter':
-        return 'text-yellow-400'
+        return 'text-gold/80'
       case 'act':
-        return 'text-green-400'
+        return 'text-gold/90'
       case 'book':
-        return 'text-blue-400'
+        return 'text-gold'
     }
   }
 
@@ -55,7 +55,7 @@ export function EditorTabs() {
           >
             <span className={getTabColor(tab.nodeType)}>{getTabIcon(tab.nodeType)}</span>
             <span className="flex-1 truncate text-left">{tab.title}</span>
-            {tab.isDirty && <span className="w-2 h-2 rounded-full bg-blue-500" title="Unsaved changes" />}
+            {tab.isDirty && <span className="w-2 h-2 rounded-full bg-gold" title="Unsaved changes" />}
             <button
               onClick={(e) => handleClose(e, tab.id)}
               className="p-0.5 rounded hover:bg-gray-700 transition-colors"

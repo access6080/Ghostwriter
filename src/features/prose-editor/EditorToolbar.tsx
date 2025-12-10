@@ -41,7 +41,7 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
       disabled={disabled}
       title={title}
       className={`p-2 rounded hover:bg-gray-700 transition-colors ${
-        active ? 'bg-gray-700 text-blue-400' : 'text-gray-300'
+        active ? 'bg-gold/10 text-gold' : 'text-gray-300'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       {children}

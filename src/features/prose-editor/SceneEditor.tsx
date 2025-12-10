@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useState, useMemo, useRef } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useProjectStore } from '../../stores/project'
 import { useEditorStore, TabType } from './editor-store'
 import { EditorToolbar } from './EditorToolbar'
@@ -215,45 +216,74 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
 
   const wordCountDisplay = editor?.storage.characterCount?.words?.() || totalWordCount
   const charCountDisplay = editor?.storage.characterCount?.characters?.() || 0
+  const [showToolbar, setShowToolbar] = useState(false)
 
   return (
-    <div className="h-full flex flex-col bg-gray-900">
+    <div 
+      className="h-full flex flex-col bg-[#0A0A0C] relative"
+      onMouseMove={(e) => {
+        // Show toolbar when mouse is near top
+        if (!isReadOnly) {
+          setShowToolbar(e.clientY < 150)
+        }
+      }}
+    >
       {/* Header with title and status */}
-      <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+      <div className="px-6 py-4 border-b border-gray-800/50 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-white">{node.title}</h2>
-          <p className="text-xs text-gray-500">{getNodeTypeLabel()}</p>
+          <h2 className="text-xl font-semibold text-white">{node.title}</h2>
+          <p className="text-xs text-gray-500 mt-1">{getNodeTypeLabel()}</p>
         </div>
-        <div className="flex items-center gap-4">
-          {/* Word/Character Count */}
-          <div className="text-sm text-gray-400">
-            <span className="font-medium">{wordCountDisplay.toLocaleString()}</span> words
-            <span className="mx-2">·</span>
-            <span>{charCountDisplay.toLocaleString()}</span> characters
-          </div>
-          {/* Save Status */}
-          <div className="flex items-center gap-2 text-sm text-gray-400">
-            {getStatusIcon()}
-            <span>{getStatusText()}</span>
-          </div>
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          {getStatusIcon()}
+          <span>{getStatusText()}</span>
         </div>
       </div>
 
-      {/* Toolbar - only show for editable scenes */}
-      {!isReadOnly && <EditorToolbar editor={editor} />}
+      {/* Toolbar - Hover to show (animated) */}
+      <AnimatePresence>
+        {!isReadOnly && showToolbar && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+          >
+            <EditorToolbar editor={editor} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Read-only banner for combined views */}
       {isReadOnly && (
-        <div className="px-4 py-2 bg-gray-800 border-b border-gray-700 text-xs text-gray-400 flex items-center gap-2">
+        <div className="px-4 py-2 bg-gray-800/50 border-b border-gray-700/50 text-xs text-gray-400 flex items-center gap-2">
           <Lock className="w-3.5 h-3.5" />
           <span>Combined view - To edit, open individual scenes from the beat sheet</span>
         </div>
       )}
 
-      {/* Editor */}
-      <div className="flex-1 overflow-y-auto">
-        <EditorContent editor={editor} />
+      {/* Editor - Centered with breathing room */}
+      <div className="flex-1 overflow-y-auto flex justify-center">
+        <div className="w-full max-w-4xl px-8">
+          <EditorContent editor={editor} />
+        </div>
       </div>
+
+      {/* Zen Stats Pill - Bottom Right */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3 }}
+        className="zen-pill fixed bottom-6 right-6 px-4 py-2 rounded-full text-xs text-gray-400 flex items-center gap-3"
+      >
+        <span>
+          <span className="text-gold font-semibold">{wordCountDisplay.toLocaleString()}</span> words
+        </span>
+        <span className="text-gray-600">·</span>
+        <span>
+          {charCountDisplay.toLocaleString()} chars
+        </span>
+      </motion.div>
     </div>
   )
 }
