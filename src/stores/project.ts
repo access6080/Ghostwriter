@@ -17,6 +17,9 @@ interface ProjectState {
   isDirty: boolean
   lastSaved: string | null
   
+  // Active scene for prose editor
+  activeSceneId: string | null
+  
   // Auto-save
   autoSaveEnabled: boolean
   autoSaveInterval: number // in milliseconds
@@ -26,6 +29,9 @@ interface ProjectState {
   loadProject: (filePath?: string) => Promise<void>
   saveProject: (filePath?: string) => Promise<void>
   closeProject: () => void
+  
+  // Actions - UI State
+  setActiveScene: (sceneId: string | null) => void
   
   // Actions - Manifest
   updateManifest: (updates: Partial<GhostFile['manifest']>) => void
@@ -65,6 +71,7 @@ export const useProjectStore = create<ProjectState>()(
     filePath: null,
     isDirty: false,
     lastSaved: null,
+    activeSceneId: null,
     autoSaveEnabled: true,
     autoSaveInterval: 2000,
 
@@ -154,6 +161,17 @@ export const useProjectStore = create<ProjectState>()(
         state.filePath = null
         state.isDirty = false
         state.lastSaved = null
+        state.activeSceneId = null
+      })
+    },
+
+    // =============================================================================
+    // UI STATE
+    // =============================================================================
+
+    setActiveScene: (sceneId) => {
+      set((state) => {
+        state.activeSceneId = sceneId
       })
     },
 

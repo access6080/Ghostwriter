@@ -22,9 +22,11 @@ src/features/codex/
 ### 2. Component Details
 
 #### CodexList.tsx
+
 **Purpose:** Primary Codex interface displayed in the right sidebar
 
 **Features:**
+
 - Search bar to filter entities by name or description
 - Type filter dropdown (All Types, Characters, Locations, Items, Lore)
 - Add Entity button
@@ -32,15 +34,18 @@ src/features/codex/
 - Integrates CodexForm for add/edit operations
 
 **State:**
+
 - `searchQuery`: Current search text
 - `filterType`: Selected entity type filter
 - `showForm`: CodexForm visibility toggle
 - `editingEntry`: Currently editing entity (null if adding new)
 
 #### CodexForm.tsx
+
 **Purpose:** Modal form for creating and editing entities
 
 **Features:**
+
 - Entity type selector (only for new entries)
 - Name input field
 - Description textarea
@@ -49,14 +54,17 @@ src/features/codex/
 - Form validation
 
 **Data Binding:**
+
 - For new entries: Collects all fields, calls `addCodexEntry()`
 - For existing entries: Updates via `updateCodexEntry()`
 - Validation: Ensures name and description are not empty
 
 #### EntityCard.tsx
+
 **Purpose:** Display entity with collapsible details
 
 **Features:**
+
 - Expandable header showing entity type badge, name, and truncated description
 - Collapsed state shows minimal info with expand/collapse icon
 - Expanded state shows:
@@ -66,9 +74,11 @@ src/features/codex/
   - Edit and delete action buttons
 
 #### StateEditor.tsx
+
 **Purpose:** Inline editing of entity default state
 
 **Features:**
+
 - Lists all entities with their default state properties
 - Input fields for each state property
 - Real-time updates via `updateCodexEntry()`
@@ -92,6 +102,7 @@ getCodexEntry(id: string): CodexEntry | null
 ```
 
 **Implementation Details:**
+
 - Uses Zustand immer middleware for immutable state updates
 - Automatically sets `isDirty` flag on modifications
 - Generates UUIDs for new entries
@@ -100,6 +111,7 @@ getCodexEntry(id: string): CodexEntry | null
 ### 4. Modified Files
 
 #### src/components/Codex/CodexPanel.tsx
+
 - Replaced old tabbed interface with new CodexList component
 - Removed unused imports (Users, MapPin, Package, Plus, useState, EntityType)
 - Simplified to just render CodexList when project is loaded
@@ -116,15 +128,15 @@ getCodexEntry(id: string): CodexEntry | null
 
 ```typescript
 interface CodexEntry {
-  id: string                           // UUID
-  type: 'character' | 'location' | 'item' | 'lore'
-  name: string
-  description: string
-  aliases: string[]                    // Alternative names
-  defaultState: Record<string, any>    // For future temporal state engine
-  createdAt: string                    // ISO timestamp
-  updatedAt: string                    // ISO timestamp
-  imagePath?: string                   // Path to entity image (future)
+  id: string; // UUID
+  type: "character" | "location" | "item" | "lore";
+  name: string;
+  description: string;
+  aliases: string[]; // Alternative names
+  defaultState: Record<string, any>; // For future temporal state engine
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+  imagePath?: string; // Path to entity image (future)
 }
 ```
 
@@ -171,6 +183,7 @@ interface CodexEntry {
 No IPC handlers needed for Phase 4 - all operations are in-process via Zustand store.
 
 Future enhancement would add:
+
 - `codex:export-entity` - Save entity to file
 - `codex:import-entity` - Load entity from file
 - `codex:search-lore` - Vector search (Phase 8)
@@ -178,12 +191,14 @@ Future enhancement would add:
 ## Styling
 
 ### Colors
+
 - Type badges: `bg-blue-900 text-blue-200`
 - Hover states: `hover:border-blue-500`
 - Delete buttons: `text-red-500`
 - Buttons: Blue primary (`bg-blue-600`), Gray secondary (`bg-gray-800`)
 
 ### Layout
+
 - Right sidebar fixed width (280px in App.tsx)
 - CodexList fills available space with flexbox
 - Search and filter sticky at top
@@ -191,6 +206,7 @@ Future enhancement would add:
 - Modal overlay for forms
 
 ### Typography
+
 - Entity type: `text-xs` tag
 - Entity name: `font-medium` in header
 - Description: `text-sm` or `text-xs`
@@ -199,21 +215,25 @@ Future enhancement would add:
 ## Performance Considerations
 
 ### Search Implementation
+
 - Client-side filtering over Zustand state
 - Filtering happens on every keystroke (acceptable for reasonable project sizes)
 - Case-insensitive search by default
 
 **Optimization for large projects:**
+
 - Implement debouncing if projects have 1000+ entities
 - Add virtual scrolling for lists
 - Consider indexing search terms
 
 ### Memory Usage
+
 - All entities loaded in-memory in Zustand store
 - No pagination or lazy loading (acceptable for Phase 4)
 - Each entity ~200-500 bytes depending on description length
 
 **Future optimization:**
+
 - Lazy load entity details (only name/type shown, details on demand)
 - Pagination for very large codices
 
@@ -237,12 +257,14 @@ Store actions (add/update/delete)
 ## Integration with Other Phases
 
 **Required:**
+
 - ✅ Phase 1: Type system (CodexEntry type)
 - ✅ Phase 2: Project persistence (load/save codex)
 - ✅ Phase 3: UI layout (CodexPanel in right sidebar)
 - ✅ Zustand store (state management)
 
 **Future Integration:**
+
 - Phase 7: Temporal state engine (defaultState modifications)
 - Phase 8: Vector database (lore search)
 - Phase 10: LangGraph (use entity info in prompts)
@@ -253,70 +275,74 @@ Store actions (add/update/delete)
 ### Unit Tests (Future)
 
 ```typescript
-describe('Codex Store', () => {
-  it('should add entity to codex', () => {
-    const { result } = renderHook(() => useProjectStore())
+describe("Codex Store", () => {
+  it("should add entity to codex", () => {
+    const { result } = renderHook(() => useProjectStore());
     act(() => {
-      result.current.addCodexEntry('character', {
-        name: 'Hero',
-        description: 'Main character',
+      result.current.addCodexEntry("character", {
+        name: "Hero",
+        description: "Main character",
         aliases: [],
         defaultState: {},
-      })
-    })
-    expect(Object.keys(result.current.currentProject.codex)).toHaveLength(1)
-  })
-})
+      });
+    });
+    expect(Object.keys(result.current.currentProject.codex)).toHaveLength(1);
+  });
+});
 ```
 
 ### Component Tests (Future)
 
 ```typescript
-describe('CodexList', () => {
-  it('should filter entities by type', () => {
+describe("CodexList", () => {
+  it("should filter entities by type", () => {
     // Test that selecting type filter updates displayed entities
-  })
+  });
 
-  it('should search entities by name', () => {
+  it("should search entities by name", () => {
     // Test that search input filters entities
-  })
+  });
 
-  it('should open CodexForm when Add button clicked', () => {
+  it("should open CodexForm when Add button clicked", () => {
     // Test modal visibility
-  })
-})
+  });
+});
 ```
 
 ### E2E Tests (Future)
 
 ```typescript
-describe('Codex Feature', () => {
-  it('should create, edit, and delete an entity', () => {
+describe("Codex Feature", () => {
+  it("should create, edit, and delete an entity", () => {
     // 1. Create character
     // 2. Verify in list
     // 3. Edit name
     // 4. Verify update
     // 5. Delete
     // 6. Verify removal
-  })
-})
+  });
+});
 ```
 
 ## Known Limitations
 
 1. **No Image Support** - `imagePath` field exists but not used
+
    - Workaround: Add in Phase 4.1
    - Need: Image upload UI, IPC handler for image copying
 
 2. **No Batch Operations** - Can only add/edit/delete one entity at a time
+
    - Workaround: Manual one-by-one
    - Future: Batch import from CSV/JSON
 
 3. **No Undo** - Deleted entities cannot be recovered
+
    - Workaround: Use project version history (Phase 11)
    - Future: Add undo stack to Zustand store
 
 4. **Search is Case-Sensitive in Names** - Only description is case-insensitive
+
    - Workaround: Search by description
    - Fix: Make name search case-insensitive too
 
