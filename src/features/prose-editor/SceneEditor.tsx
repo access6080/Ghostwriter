@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState, useMemo } from 'react'
+import { useEffect, useCallback, useState, useMemo, useRef } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { useProjectStore } from '../../stores/project'
 import { useEditorStore, TabType } from './editor-store'
@@ -50,11 +50,12 @@ function getSceneIds(node: ManuscriptNode): string[] {
 }
 
 export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
-  const { currentProject, updateManuscriptNode, getManuscriptNode } = useProjectStore()
+  const { updateManuscriptNode, getManuscriptNode } = useProjectStore()
   const { markTabDirty } = useEditorStore()
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
-  const [saveTimer, setSaveTimer] = useState<NodeJS.Timeout | null>(null)
+  const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const isSavingRef = useRef(false)
 
   const node = getManuscriptNode(nodeId)
   const isReadOnly = nodeType !== 'scene'
@@ -79,41 +80,11 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     return getSceneIds(node).length
   }, [node])
 
-  const editor = useEditor({
-    extensions: editorExtensions,
-    content,
-    editable: !isReadOnly,
-    editorProps: {
-      attributes: {
-        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${
-          isReadOnly ? 'cursor-default' : ''
-        }`,
-      },
-    },
-    onUpdate: ({ editor }) => {
-      if (isReadOnly) return
-      
-      setSaveStatus('unsaved')
-      markTabDirty(`tab-${nodeId}`, true)
-      
-      // Clear existing timer
-      if (saveTimer) {
-        clearTimeout(saveTimer)
-      }
-
-      // Set new timer for auto-save (500ms debounce)
-      const timer = setTimeout(() => {
-        saveContent(editor.getHTML())
-      }, 500)
-      
-      setSaveTimer(timer)
-    },
-  }, [nodeId, content])
-
   const saveContent = useCallback(
     async (htmlContent: string) => {
-      if (!nodeId || !editor || isReadOnly) return
+      if (!nodeId || isReadOnly || isSavingRef.current) return
 
+      isSavingRef.current = true
       setSaveStatus('saving')
       
       try {
@@ -132,32 +103,64 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
       } catch (error) {
         console.error('Failed to save:', error)
         setSaveStatus('error')
+      } finally {
+        isSavingRef.current = false
       }
     },
-    [nodeId, editor, updateManuscriptNode, markTabDirty, isReadOnly]
+    [nodeId, updateManuscriptNode, markTabDirty, isReadOnly]
   )
 
-  // Update editor content when node changes (for combined views)
+  const editor = useEditor({
+    extensions: editorExtensions,
+    content,
+    editable: !isReadOnly,
+    editorProps: {
+      attributes: {
+        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${
+          isReadOnly ? 'cursor-default' : ''
+        }`,
+      },
+    },
+    onUpdate: ({ editor }) => {
+      if (isReadOnly) return
+      
+      setSaveStatus('unsaved')
+      markTabDirty(`tab-${nodeId}`, true)
+      
+      // Clear existing timer
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+      }
+
+      // Set new timer for auto-save (3 second debounce)
+      saveTimerRef.current = setTimeout(() => {
+        saveContent(editor.getHTML())
+      }, 3000)
+    },
+  }, [nodeId])
+
+  // Update editor content when switching tabs (not on every content change)
   useEffect(() => {
-    if (editor && content) {
+    if (editor && !isSavingRef.current) {
       const currentContent = editor.getHTML()
-      if (currentContent !== content) {
-        editor.commands.setContent(content)
+      // Only update if content differs significantly (different scene)
+      if (currentContent !== content && content) {
+        editor.commands.setContent(content, { emitUpdate: false })
         setSaveStatus('saved')
       }
     }
-  }, [content, editor])
+  }, [nodeId, editor])
 
   // Cleanup timer on unmount
   useEffect(() => {
     return () => {
-      if (saveTimer) {
-        clearTimeout(saveTimer)
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
       }
     }
-  }, [saveTimer])
+  }, [])
 
-  if (!currentProject || !node) {
+  if (!node) {
     return (
       <div className="h-full flex items-center justify-center p-6 text-gray-500">
         <p className="text-sm">Content not found</p>
