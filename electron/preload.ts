@@ -87,6 +87,30 @@ contextBridge.exposeInMainWorld('ghostwriter', {
       ipcRenderer.invoke('ai:complete', options),
     resetUsage: () =>
       ipcRenderer.invoke('ai:reset-usage'),
+    // AI Generation (Phase 10)
+    generateProse: (options: {
+      projectId: string
+      sceneId: string
+      beat?: string
+      userPrompt?: string
+      temperature?: number
+      maxTokens?: number
+    }) =>
+      ipcRenderer.invoke('ai:generate-prose', options),
+    cancelGeneration: (sceneId: string) =>
+      ipcRenderer.invoke('ai:cancel-generation', { sceneId }),
+    analyzeStateChanges: (options: {
+      projectId: string
+      sceneId: string
+      prose: string
+    }) =>
+      ipcRenderer.invoke('ai:analyze-state-changes', options),
+    // Listen for generation progress
+    onGenerationProgress: (callback: (progress: any) => void) => {
+      const listener = (_event: any, progress: any) => callback(progress)
+      ipcRenderer.on('ai:generation-progress', listener)
+      return () => ipcRenderer.removeListener('ai:generation-progress', listener)
+    },
   },
 
   // Window controls

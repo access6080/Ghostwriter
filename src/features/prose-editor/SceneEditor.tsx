@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useProjectStore } from '../../stores/project'
 import { useEditorStore, TabType } from './editor-store'
 import { EditorToolbar } from './EditorToolbar'
+import { AIGenerationPanel } from './AIGenerationPanel'
 import { editorExtensions } from './extensions'
 import { Save, CheckCircle, AlertCircle, Lock } from 'lucide-react'
 import type { ManuscriptNode } from '../../../electron/project/types'
@@ -55,6 +56,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
   const { markTabDirty } = useEditorStore()
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
+  const [showAIPanel, setShowAIPanel] = useState(false)
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
   const isSavingRef = useRef(false)
 
@@ -218,6 +220,20 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
   const charCountDisplay = editor?.storage.characterCount?.characters?.() || 0
   const [showToolbar, setShowToolbar] = useState(false)
 
+  // AI Generation handlers
+  const handleOpenAIPanel = () => {
+    setShowAIPanel(true)
+  }
+
+  const handleInsertProse = (prose: string) => {
+    if (editor && !isReadOnly) {
+      // Insert at cursor position or append
+      editor.chain().focus().insertContent(`<p>${prose}</p>`).run()
+      // Save immediately
+      saveContent(editor.getHTML())
+    }
+  }
+
   return (
     <div 
       className="h-full flex flex-col bg-[#0A0A0C] relative"
@@ -249,7 +265,11 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
           >
-            <EditorToolbar editor={editor} />
+            <EditorToolbar 
+              editor={editor} 
+              onAIGenerate={nodeType === 'scene' ? handleOpenAIPanel : undefined}
+              aiDisabled={nodeType !== 'scene'}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -284,6 +304,18 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
           {charCountDisplay.toLocaleString()} chars
         </span>
       </motion.div>
+
+      {/* AI Generation Panel */}
+      <AnimatePresence>
+        {showAIPanel && nodeType === 'scene' && (
+          <AIGenerationPanel
+            sceneId={nodeId}
+            sceneBeat={node.beat}
+            onInsertProse={handleInsertProse}
+            onClose={() => setShowAIPanel(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -12,13 +12,16 @@ import {
   Quote,
   Undo,
   Redo,
+  Sparkles,
 } from 'lucide-react'
 
 interface EditorToolbarProps {
   editor: Editor | null
+  onAIGenerate?: () => void
+  aiDisabled?: boolean
 }
 
-export function EditorToolbar({ editor }: EditorToolbarProps) {
+export function EditorToolbar({ editor, onAIGenerate, aiDisabled }: EditorToolbarProps) {
   if (!editor) {
     return null
   }
@@ -133,7 +136,7 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
       </div>
 
       {/* Undo/Redo */}
-      <div className="flex items-center gap-1 px-2">
+      <div className="flex items-center gap-1 px-2 border-r border-gray-700">
         <Button
           onClick={() => editor.chain().focus().undo().run()}
           disabled={!editor.can().undo()}
@@ -149,6 +152,25 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
           <Redo className="w-4 h-4" />
         </Button>
       </div>
+
+      {/* AI Generation */}
+      {onAIGenerate && (
+        <div className="flex items-center gap-1 px-2 ml-auto">
+          <button
+            onClick={onAIGenerate}
+            disabled={aiDisabled}
+            title="Generate with AI (Cmd+G)"
+            className={`px-3 py-2 rounded-lg transition-colors flex items-center gap-2 ${
+              aiDisabled
+                ? 'bg-obsidian-800 text-obsidian-500 cursor-not-allowed'
+                : 'bg-gold-500/20 text-gold-400 hover:bg-gold-500/30'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span className="text-sm font-medium">Generate</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

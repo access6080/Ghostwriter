@@ -55,7 +55,17 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     testConnection: (provider) => electron.ipcRenderer.invoke("ai:test-connection", provider),
     getModels: (provider) => electron.ipcRenderer.invoke("ai:get-models", provider),
     complete: (options) => electron.ipcRenderer.invoke("ai:complete", options),
-    resetUsage: () => electron.ipcRenderer.invoke("ai:reset-usage")
+    resetUsage: () => electron.ipcRenderer.invoke("ai:reset-usage"),
+    // AI Generation (Phase 10)
+    generateProse: (options) => electron.ipcRenderer.invoke("ai:generate-prose", options),
+    cancelGeneration: (sceneId) => electron.ipcRenderer.invoke("ai:cancel-generation", { sceneId }),
+    analyzeStateChanges: (options) => electron.ipcRenderer.invoke("ai:analyze-state-changes", options),
+    // Listen for generation progress
+    onGenerationProgress: (callback) => {
+      const listener = (_event, progress) => callback(progress);
+      electron.ipcRenderer.on("ai:generation-progress", listener);
+      return () => electron.ipcRenderer.removeListener("ai:generation-progress", listener);
+    }
   },
   // Window controls
   window: {
