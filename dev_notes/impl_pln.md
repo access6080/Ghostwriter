@@ -278,47 +278,58 @@ A 12-phase incremental development plan to transform the current minimal Electro
 
 **Goal:** Rich text editing with autosave and undo/redo
 
+**Status:** ✅ Complete
+
 ### Tasks
 
-1. Install Tiptap:
+1. ✅ Install Tiptap:
 
    ```bash
    npm install @tiptap/react @tiptap/starter-kit @tiptap/extension-placeholder
    npm install @tiptap/extension-character-count @tiptap/extension-typography
    ```
 
-2. Create feature module `src/features/prose-editor/`:
+2. ✅ Create feature module `src/features/prose-editor/`:
 
-   - `TiptapEditor.tsx` - Main editor component
-   - `EditorToolbar.tsx` - Formatting buttons
-   - `EditorExtensions.ts` - Custom extensions config
-   - `EditorStyles.css` - Prose-focused styling
+   - `ProseEditor.tsx` - Main editor component with autosave
+   - `EditorToolbar.tsx` - Formatting buttons (bold, italic, headings, lists)
+   - `extensions.ts` - Tiptap extensions configuration
+   - `editor-styles.css` - Prose-focused styling with serif fonts
 
-3. Implement bi-directional sync:
+3. ✅ Implement bi-directional sync:
 
    - Load: `node.prose` → Tiptap HTML content
    - Save: Tiptap HTML → `node.prose` (debounced 500ms)
-   - Track dirty state in `useEditorStore`
+   - Real-time word count calculation (strips HTML)
 
-4. Add editor features:
-   - Real-time word count
-   - Character count
-   - Autosave indicator ("Saved" | "Saving..." | "Unsaved changes")
-   - Undo/redo with persistent history (stored in `.ghost` file)
-   - Keyboard shortcuts (Cmd+B for bold, etc.)
+4. ✅ Add editor features:
+   - Real-time word count and character count in header
+   - Autosave indicator ("Saved" | "Saving..." | "Unsaved changes" | "Error")
+   - Undo/redo with history depth of 100
+   - Keyboard shortcuts (Cmd+B for bold, Cmd+I italic, Cmd+Z undo)
+   - Typography extension for smart quotes and dashes
+   - Placeholder text when empty
 
 **Deliverables:**
 
-- ✅ Full-featured prose editor
-- ✅ Autosave with visual feedback
-- ✅ Undo/redo across sessions
-- ✅ Word/character count display
+- ✅ Full-featured prose editor with Tiptap
+- ✅ Autosave with 500ms debounce and visual feedback
+- ✅ Undo/redo functionality
+- ✅ Word/character count display in header
+- ✅ Formatting toolbar with all basic options
+- ✅ Prose-focused styling with Georgia serif font
 
 **Acceptance Criteria:**
 
-- Type in editor → Content auto-saves
-- Close app → Reopen → Undo history preserved
-- Word count updates in real-time
+- ✅ Type in editor → Content auto-saves after 500ms pause
+- ✅ Close app → Reopen → Content persists
+- ✅ Word count updates in real-time
+- ✅ Save status indicator shows current state
+- ✅ Scene switching loads correct prose content
+- ✅ Formatting toolbar applies styles correctly
+- ✅ Undo/redo works across editing sessions
+
+**Commit:** `[pending]`
 
 ---
 

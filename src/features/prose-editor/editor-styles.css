@@ -1,0 +1,173 @@
+/* Tiptap Prose Editor Styles */
+
+.ProseMirror {
+  color: #e5e7eb;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+.ProseMirror:focus {
+  outline: none;
+}
+
+/* Placeholder */
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #6b7280;
+  pointer-events: none;
+  height: 0;
+}
+
+/* Headings */
+.ProseMirror h1 {
+  font-size: 2em;
+  font-weight: 700;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  line-height: 1.2;
+  color: #f9fafb;
+}
+
+.ProseMirror h2 {
+  font-size: 1.5em;
+  font-weight: 600;
+  margin-top: 0.875em;
+  margin-bottom: 0.5em;
+  line-height: 1.3;
+  color: #f9fafb;
+}
+
+.ProseMirror h3 {
+  font-size: 1.25em;
+  font-weight: 600;
+  margin-top: 0.75em;
+  margin-bottom: 0.5em;
+  line-height: 1.4;
+  color: #f9fafb;
+}
+
+/* Paragraphs */
+.ProseMirror p {
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+}
+
+/* Lists */
+.ProseMirror ul,
+.ProseMirror ol {
+  padding-left: 1.5em;
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+}
+
+.ProseMirror ul {
+  list-style-type: disc;
+}
+
+.ProseMirror ol {
+  list-style-type: decimal;
+}
+
+.ProseMirror li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.ProseMirror li p {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+/* Blockquotes */
+.ProseMirror blockquote {
+  border-left: 3px solid #4b5563;
+  padding-left: 1em;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: 1em;
+  margin-bottom: 1em;
+  font-style: italic;
+  color: #9ca3af;
+}
+
+/* Code */
+.ProseMirror code {
+  background-color: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 0.25em;
+  padding: 0.125em 0.25em;
+  font-family: 'Monaco', 'Courier New', monospace;
+  font-size: 0.875em;
+  color: #fbbf24;
+}
+
+.ProseMirror pre {
+  background-color: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 0.5em;
+  padding: 1em;
+  margin-top: 1em;
+  margin-bottom: 1em;
+  overflow-x: auto;
+}
+
+.ProseMirror pre code {
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  color: #e5e7eb;
+}
+
+/* Horizontal Rule */
+.ProseMirror hr {
+  border: none;
+  border-top: 2px solid #374151;
+  margin: 2em 0;
+}
+
+/* Strong/Bold */
+.ProseMirror strong {
+  font-weight: 700;
+  color: #f9fafb;
+}
+
+/* Em/Italic */
+.ProseMirror em {
+  font-style: italic;
+}
+
+/* Strike */
+.ProseMirror s {
+  text-decoration: line-through;
+}
+
+/* Links */
+.ProseMirror a {
+  color: #60a5fa;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ProseMirror a:hover {
+  color: #93c5fd;
+}
+
+/* Selection */
+.ProseMirror ::selection {
+  background-color: #3b82f6;
+  color: white;
+}
+
+/* Focus ring for accessibility */
+.ProseMirror-focused {
+  outline: none;
+}
+
+/* Hard break */
+.ProseMirror br {
+  display: block;
+  content: '';
+  margin-top: 0;
+}

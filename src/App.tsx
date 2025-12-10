@@ -1,7 +1,7 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
 import { useEffect } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
-import { ProseEditor } from './components/Editor/ProseEditor'
+import { ProseEditor } from './features/prose-editor/ProseEditor'
 import { CodexPanel } from './components/Codex/CodexPanel'
 import { StatusBar } from './components/StatusBar/StatusBar'
 import { WelcomeScreen } from './components/Welcome/WelcomeScreen'
