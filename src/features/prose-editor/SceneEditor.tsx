@@ -6,7 +6,7 @@ import { useEditorStore, TabType } from './editor-store'
 import { EditorToolbar } from './EditorToolbar'
 import { AIGenerationPanel } from './AIGenerationPanel'
 import { editorExtensions } from './extensions'
-import { Save, CheckCircle, AlertCircle, Lock } from 'lucide-react'
+import { Save, CheckCircle, AlertCircle, Lock, Sparkles } from 'lucide-react'
 import type { ManuscriptNode } from '../../../electron/project/types'
 
 type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error'
@@ -219,6 +219,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
   const wordCountDisplay = editor?.storage.characterCount?.words?.() || totalWordCount
   const charCountDisplay = editor?.storage.characterCount?.characters?.() || 0
   const [showToolbar, setShowToolbar] = useState(false)
+  const toolbarRef = useRef<HTMLDivElement>(null)
 
   // AI Generation handlers
   const handleOpenAIPanel = () => {
@@ -234,15 +235,31 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     }
   }
 
+  // Handle toolbar visibility with mouse tracking
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isReadOnly) return
+    
+    // Show toolbar if mouse is near top OR over the toolbar itself
+    const nearTop = e.clientY < 150
+    const overToolbar = toolbarRef.current?.contains(e.target as Node)
+    
+    setShowToolbar(nearTop || !!overToolbar)
+  }
+
+  const handleMouseLeave = () => {
+    // Small delay before hiding to allow clicking
+    setTimeout(() => {
+      if (toolbarRef.current && !toolbarRef.current.matches(':hover')) {
+        setShowToolbar(false)
+      }
+    }, 100)
+  }
+
   return (
     <div 
       className="h-full flex flex-col bg-[#0A0A0C] relative"
-      onMouseMove={(e) => {
-        // Show toolbar when mouse is near top
-        if (!isReadOnly) {
-          setShowToolbar(e.clientY < 150)
-        }
-      }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
     >
       {/* Header with title and status */}
       <div className="px-6 py-4 border-b border-gray-800/50 flex items-center justify-between">
@@ -260,15 +277,15 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
       <AnimatePresence>
         {!isReadOnly && showToolbar && (
           <motion.div
+            ref={toolbarRef}
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
+            onMouseEnter={() => setShowToolbar(true)}
           >
             <EditorToolbar 
-              editor={editor} 
-              onAIGenerate={nodeType === 'scene' ? handleOpenAIPanel : undefined}
-              aiDisabled={nodeType !== 'scene'}
+              editor={editor}
             />
           </motion.div>
         )}
@@ -283,27 +300,27 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
       )}
 
       {/* Editor - Centered with breathing room */}
-      <div className="flex-1 overflow-y-auto flex justify-center">
+      <div className="flex-1 overflow-y-auto flex justify-center relative">
         <div className="w-full max-w-4xl px-8">
           <EditorContent editor={editor} />
         </div>
-      </div>
 
-      {/* Zen Stats Pill - Bottom Right */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="zen-pill fixed bottom-6 right-6 px-4 py-2 rounded-full text-xs text-gray-400 flex items-center gap-3"
-      >
-        <span>
-          <span className="text-gold font-semibold">{wordCountDisplay.toLocaleString()}</span> words
-        </span>
-        <span className="text-gray-600">·</span>
-        <span>
-          {charCountDisplay.toLocaleString()} chars
-        </span>
-      </motion.div>
+        {/* AI Generate Floating Action Button */}
+        {!isReadOnly && nodeType === 'scene' && (
+          <motion.button
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ delay: 0.3 }}
+            onClick={handleOpenAIPanel}
+            className="absolute bottom-6 right-6 w-8 h-8 bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 rounded-full flex items-center justify-center shadow-lg border border-gold-500/20 hover:border-gold-400/40 transition-all group"
+            title="Generate with AI (Cmd+G)"
+          >
+            <Sparkles className="w-4 h-4" />
+          </motion.button>
+        )}
+      </div>
 
       {/* AI Generation Panel */}
       <AnimatePresence>

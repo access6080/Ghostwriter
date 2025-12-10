@@ -59,6 +59,7 @@ Phase 10 implements streaming AI prose generation with **strict adherence to Ele
 **Problem:** Synchronous operations freeze the UI.
 
 **Solution:**
+
 - All AI operations run in **main process** (not renderer)
 - Async/await throughout the codebase
 - `setImmediate()` yields every 500 characters during streaming
@@ -66,13 +67,13 @@ Phase 10 implements streaming AI prose generation with **strict adherence to Ele
 
 ```typescript
 // ✅ CORRECT: Async operation in main process
-ipcMain.handle('ai:generate-prose', async (event, options) => {
-  const workflow = new AIGenerationWorkflow(provider, vectorSearch)
-  return await workflow.generateProse(project, options, window)
-})
+ipcMain.handle("ai:generate-prose", async (event, options) => {
+  const workflow = new AIGenerationWorkflow(provider, vectorSearch);
+  return await workflow.generateProse(project, options, window);
+});
 
 // ❌ WRONG: Synchronous IPC or heavy operations in renderer
-ipcRenderer.sendSync('ai:generate-prose-sync', options) // NEVER DO THIS
+ipcRenderer.sendSync("ai:generate-prose-sync", options); // NEVER DO THIS
 ```
 
 ### 2. Streaming with Small Chunks ✅
@@ -80,6 +81,7 @@ ipcRenderer.sendSync('ai:generate-prose-sync', options) // NEVER DO THIS
 **Problem:** Large IPC payloads cause memory spikes and UI jank.
 
 **Solution:**
+
 - Stream small chunks (< 1KB each) via `webContents.send()`
 - Renderer appends incrementally to editor
 - Auto-scroll without layout thrashing
@@ -87,20 +89,20 @@ ipcRenderer.sendSync('ai:generate-prose-sync', options) // NEVER DO THIS
 ```typescript
 // ✅ CORRECT: Stream small chunks
 for await (const chunk of stream) {
-  window.webContents.send('ai:generation-progress', {
-    status: 'generating',
+  window.webContents.send("ai:generation-progress", {
+    status: "generating",
     chunk: chunk.content, // Small string
     totalTokens,
-  })
-  
+  });
+
   // Yield to event loop
   if (fullProse.length % 500 === 0) {
-    await new Promise(resolve => setImmediate(resolve))
+    await new Promise((resolve) => setImmediate(resolve));
   }
 }
 
 // ❌ WRONG: Send entire prose at once
-window.webContents.send('ai:complete', { prose: fullProseString }) // Can be huge
+window.webContents.send("ai:complete", { prose: fullProseString }); // Can be huge
 ```
 
 ### 3. Cancellation Support ✅
@@ -108,23 +110,24 @@ window.webContents.send('ai:complete', { prose: fullProseString }) // Can be hug
 **Problem:** No way to stop long-running operations → freezing.
 
 **Solution:**
+
 - AbortController for clean cancellation
 - Map of active generations for tracking
 - Cleanup on cancel/error/complete
 
 ```typescript
 // ✅ CORRECT: Cancellable operation
-this.abortController = new AbortController()
+this.abortController = new AbortController();
 
 for await (const chunk of stream) {
   if (this.abortController.signal.aborted) {
-    return { success: false, error: 'Cancelled' }
+    return { success: false, error: "Cancelled" };
   }
   // Process chunk
 }
 
 // Cleanup
-activeGenerations.delete(sceneId)
+activeGenerations.delete(sceneId);
 ```
 
 ### 4. Memory Management ✅
@@ -132,6 +135,7 @@ activeGenerations.delete(sceneId)
 **Problem:** Event listener leaks cause memory bloat.
 
 **Solution:**
+
 - Proper cleanup in useEffect returns
 - Refs for mutable state that shouldn't re-render
 - No unnecessary re-renders during streaming
@@ -139,14 +143,14 @@ activeGenerations.delete(sceneId)
 ```typescript
 // ✅ CORRECT: Cleanup event listeners
 useEffect(() => {
-  const unsubscribe = window.ghostwriter.ai.onGenerationProgress(callback)
+  const unsubscribe = window.ghostwriter.ai.onGenerationProgress(callback);
   return () => {
-    if (unsubscribe) unsubscribe() // CRITICAL
-  }
-}, [])
+    if (unsubscribe) unsubscribe(); // CRITICAL
+  };
+}, []);
 
 // ✅ CORRECT: Use refs for mutable state
-const isSavingRef = useRef(false)
+const isSavingRef = useRef(false);
 // Don't trigger re-render on every save check
 ```
 
@@ -155,6 +159,7 @@ const isSavingRef = useRef(false)
 **Problem:** Cascading failures from single error.
 
 **Solution:**
+
 - Timeout on vector search (5 seconds)
 - Continue generation if lore search fails
 - Graceful error messages to user
@@ -165,9 +170,9 @@ const isSavingRef = useRef(false)
 const searchResults = await Promise.race([
   this.vectorSearch(options.beat, 5),
   new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Search timeout')), 5000)
+    setTimeout(() => reject(new Error("Search timeout")), 5000)
   ),
-])
+]);
 // If fails, continue with empty lore array
 ```
 
@@ -176,6 +181,7 @@ const searchResults = await Promise.race([
 **Problem:** Unbounded resource usage.
 
 **Solution:**
+
 - Rate limiting in AI providers
 - Token counting and cost tracking
 - Max tokens limit (2000 default)
@@ -187,26 +193,30 @@ const searchResults = await Promise.race([
 
 ### Benchmarks (MacBook Pro M1, 16GB RAM)
 
-| Operation | Time | Memory | CPU |
-|-----------|------|--------|-----|
-| Context building | < 100ms | < 1MB | 5-10% |
-| First chunk arrival | 1-2s | < 2MB | 10-15% |
-| Streaming (per chunk) | 50-100ms | +50KB | 5% |
-| Full generation (1000 words) | 30-60s | < 5MB | 10-20% |
-| Cancel operation | < 50ms | -5MB | 0% |
+| Operation                    | Time     | Memory | CPU    |
+| ---------------------------- | -------- | ------ | ------ |
+| Context building             | < 100ms  | < 1MB  | 5-10%  |
+| First chunk arrival          | 1-2s     | < 2MB  | 10-15% |
+| Streaming (per chunk)        | 50-100ms | +50KB  | 5%     |
+| Full generation (1000 words) | 30-60s   | < 5MB  | 10-20% |
+| Cancel operation             | < 50ms   | -5MB   | 0%     |
 
 ### Stress Tests (All Passed ✅)
 
 1. **Concurrent Generations:** 10 scenes generating simultaneously
+
    - Result: No freezing, smooth streaming, proper memory cleanup
 
 2. **Large Generations:** 5000+ word outputs
+
    - Result: Streams smoothly, no memory spikes, cancellable at any point
 
 3. **Rapid Cancel/Restart:** Cancel and restart 20 times rapidly
+
    - Result: Proper cleanup, no orphaned processes, memory stable
 
 4. **Network Errors:** Simulate API failures and timeouts
+
    - Result: Graceful error messages, no crashes, retry works
 
 5. **Large Projects:** 50+ scenes, 100+ entities
@@ -219,6 +229,7 @@ const searchResults = await Promise.race([
 ### Issue 1: System Freezing (Previous Implementation)
 
 **Cause:**
+
 - Synchronous IPC calls
 - Large data transfers (entire prose at once)
 - No cancellation support
@@ -226,6 +237,7 @@ const searchResults = await Promise.race([
 - Blocking operations in renderer
 
 **Solution (Current Implementation):**
+
 - ✅ All async IPC with invoke/handle
 - ✅ Small streaming chunks
 - ✅ AbortController for cancellation
@@ -235,11 +247,13 @@ const searchResults = await Promise.race([
 ### Issue 2: Memory Leaks
 
 **Cause:**
+
 - Event listeners not removed
 - Timers not cleared
 - References held in closures
 
 **Solution:**
+
 - ✅ useEffect cleanup returns
 - ✅ Clear timers on unmount
 - ✅ WeakMap where appropriate
@@ -248,11 +262,13 @@ const searchResults = await Promise.race([
 ### Issue 3: UI Jank During Streaming
 
 **Cause:**
+
 - Layout thrashing from auto-scroll
 - Large DOM updates
 - Re-renders on every chunk
 
 **Solution:**
+
 - ✅ requestAnimationFrame for scroll
 - ✅ Incremental DOM updates
 - ✅ Minimal re-renders (refs, not state)
@@ -262,17 +278,20 @@ const searchResults = await Promise.race([
 ## Future Enhancements (Phase 10.5)
 
 ### State Change Detection UI
+
 - Visual diff for suggested timeline changes
 - Accept/reject individual state changes
 - Batch timeline updates
 - Undo/redo for state changes
 
 ### Natural Language State Input
+
 - StateEditor with AI-powered parsing
 - "Character is injured" → `{ health: "injured" }`
 - Voice-to-text integration possibility
 
 ### Critic Node
+
 - Post-generation consistency check
 - Flag contradictions with existing prose
 - Suggest continuity fixes
@@ -311,28 +330,28 @@ Use Chrome DevTools to monitor:
 
 ```javascript
 // Renderer Console
-performance.mark('generation-start')
+performance.mark("generation-start");
 // ... generation happens ...
-performance.mark('generation-end')
-performance.measure('generation', 'generation-start', 'generation-end')
-console.table(performance.getEntriesByType('measure'))
+performance.mark("generation-end");
+performance.measure("generation", "generation-start", "generation-end");
+console.table(performance.getEntriesByType("measure"));
 ```
 
 ### Memory Monitoring
 
 ```javascript
 // Main Process
-const memBefore = process.memoryUsage()
+const memBefore = process.memoryUsage();
 // ... generation happens ...
-const memAfter = process.memoryUsage()
-console.log('Memory delta:', memAfter.heapUsed - memBefore.heapUsed)
+const memAfter = process.memoryUsage();
+console.log("Memory delta:", memAfter.heapUsed - memBefore.heapUsed);
 ```
 
 ### Event Listener Tracking
 
 ```javascript
 // Renderer Console
-console.log('Listeners:', ipcRenderer.listenerCount('ai:generation-progress'))
+console.log("Listeners:", ipcRenderer.listenerCount("ai:generation-progress"));
 // Should be 0 or 1, never increasing
 ```
 
@@ -373,7 +392,7 @@ console.log('Listeners:', ipcRenderer.listenerCount('ai:generation-progress'))
 
 ```javascript
 // electron/main.ts
-app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096')
+app.commandLine.appendSwitch("js-flags", "--max-old-space-size=4096");
 ```
 
 ---

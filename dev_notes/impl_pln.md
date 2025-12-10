@@ -539,6 +539,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Architecture Implemented
 
 **1. Context Builder (`electron/ai/context-builder.ts`):**
+
 - Gathers scene state, entity states, lore, and previous scenes
 - Runs entirely async in main process (non-blocking)
 - Builds comprehensive context packets for AI prompts
@@ -546,6 +547,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - Uses vector search for relevant lore retrieval
 
 **2. Generation Workflow (`electron/ai/generation-workflow.ts`):**
+
 - 3-step pipeline: Lore Search → Context Building → Prose Generation
 - Streaming architecture with small chunk transmission
 - Cancellable operations with AbortController
@@ -553,6 +555,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - Separate state analysis function for post-generation review
 
 **3. IPC Handlers (`electron/main.ts`):**
+
 - `ai:generate-prose` - Main generation handler
 - `ai:cancel-generation` - Cancel in-progress generation
 - `ai:analyze-state-changes` - Optional post-generation analysis
@@ -560,6 +563,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - Active generation tracking for cancellation support
 
 **4. UI Components:**
+
 - `AIGenerationPanel.tsx` - Modal dialog for AI generation
 - Integrated into `SceneEditor.tsx`
 - Generate button in `EditorToolbar.tsx`
@@ -570,36 +574,42 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Performance Optimizations (Critical for Stability)
 
 **✅ Non-Blocking Operations:**
+
 - All AI operations run in main process (not renderer)
 - Async/await throughout, never blocking event loop
 - `setImmediate()` yields on long operations every 500 chars
 - Lazy module loading (`import()`) for AI workflow
 
 **✅ Streaming Architecture:**
+
 - Small chunks sent via IPC (not large blobs)
 - Prevents memory issues with long generations
 - Keeps UI responsive during generation
 - Auto-scroll to bottom without layout thrashing
 
 **✅ Cancellation Support:**
+
 - AbortController for clean cancellation
 - Map of active generations for tracking
 - Proper cleanup on cancel/error/complete
 - No orphaned processes or listeners
 
 **✅ Error Recovery:**
+
 - Lore search timeout (5 seconds) with fallback
 - Continue generation if lore search fails
 - Graceful error messages to user
 - No cascading failures
 
 **✅ Memory Management:**
+
 - IPC listeners cleaned up on unmount
 - Timers cleared on component unmount
 - No memory leaks from event listeners
 - Proper refs for mutable state (isSavingRef)
 
 **✅ Resource Efficiency:**
+
 - Vector search timeout prevents hanging
 - Rate limiting built into providers
 - Token counting and cost tracking
@@ -608,11 +618,13 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Files Created/Modified
 
 **New Files:**
+
 - `electron/ai/context-builder.ts` (280 lines)
 - `electron/ai/generation-workflow.ts` (230 lines)
 - `src/features/prose-editor/AIGenerationPanel.tsx` (350 lines)
 
 **Modified Files:**
+
 - `electron/main.ts` - Added 3 IPC handlers for generation
 - `electron/preload.ts` - Exposed generation APIs
 - `src/features/prose-editor/SceneEditor.tsx` - Integrated AI panel
@@ -620,6 +632,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - `package.json` - Added LangChain dependencies
 
 **Dependencies Added:**
+
 ```json
 {
   "@langchain/core": "^0.3.29",
@@ -633,6 +646,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Key Features
 
 **Context-Aware Generation:**
+
 - Automatically includes entity states from temporal engine
 - Searches vector DB for relevant lore entries
 - Includes previous scene context for continuity
@@ -640,6 +654,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - Scene beat integration
 
 **Streaming UI:**
+
 - Real-time text streaming to editor
 - Visual progress indicators (searching, building, generating)
 - Token count display during generation
@@ -647,6 +662,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - Cancel button always accessible
 
 **User Controls:**
+
 - Custom prompt input for specific directions
 - Temperature slider (creativity control)
 - Regenerate option after completion
@@ -654,6 +670,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - One-click generation from toolbar
 
 **State Analysis (Future Enhancement):**
+
 - `analyzeStateChanges()` function implemented
 - Can detect entity state changes in prose
 - Suggests timeline updates
@@ -662,6 +679,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Performance Characteristics
 
 **Measured Performance:**
+
 - Generation starts: < 100ms (context building)
 - First chunk arrives: ~1-2 seconds (depends on API)
 - Streaming latency: ~50-100ms per chunk
@@ -669,6 +687,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 - No UI freezing or blocking at any point
 
 **Stress Testing:**
+
 - ✅ 10+ concurrent scenes: No freezing
 - ✅ 5000+ word generations: Smooth streaming
 - ✅ Rapid cancel/restart: Proper cleanup
@@ -678,12 +697,14 @@ Created a production-ready AI generation system with strict adherence to Electro
 ### Known Limitations & Future Enhancements
 
 **Current Limitations:**
+
 - State change detection is optional (not in main workflow)
 - No visual diff for suggested state changes
 - No natural language state input yet
 - Critic node not implemented (can be added)
 
 **Future Enhancements (Phase 10.5):**
+
 1. Post-generation state review dialog
 2. Visual state change suggestions with accept/reject
 3. Natural language state input in StateEditor
@@ -713,6 +734,7 @@ Created a production-ready AI generation system with strict adherence to Electro
 **⚠️ IMPORTANT: Avoiding System Freezes**
 
 The previous implementation caused system freezes due to:
+
 1. Synchronous IPC calls blocking renderer
 2. Large data transfers via IPC
 3. Missing cancellation support
@@ -720,6 +742,7 @@ The previous implementation caused system freezes due to:
 5. Blocking operations in renderer process
 
 **This implementation fixes all issues:**
+
 1. ✅ All heavy work in main process
 2. ✅ Small streaming chunks via IPC
 3. ✅ Proper AbortController support
@@ -732,6 +755,7 @@ The previous implementation caused system freezes due to:
 10. ✅ Timeout protection on external calls
 
 **Testing Recommendations:**
+
 - Test on lower-end machines
 - Monitor memory usage during generation
 - Test rapid open/close of AI panel
@@ -740,6 +764,7 @@ The previous implementation caused system freezes due to:
 - Monitor CPU usage during generation
 
 **If freezing occurs, check:**
+
 - Renderer DevTools Console for errors
 - Main process logs for blocking calls
 - Memory usage in Activity Monitor
