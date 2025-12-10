@@ -128,21 +128,23 @@ function TreeNode({
   const isExpanded = expandedNodes.has(node.id)
   const isDragOver = dragOverNodeId === node.id
 
-  // Get type color
-  const getTypeColor = (type: NodeType) => {
+  // Get type badge letter and color
+  const getTypeBadge = (type: NodeType): { letter: string; color: string } => {
     switch (type) {
       case 'book':
-        return 'bg-blue-900 text-blue-200'
+        return { letter: 'B', color: 'text-blue-400' }
       case 'act':
-        return 'bg-green-900 text-green-200'
+        return { letter: 'A', color: 'text-green-400' }
       case 'chapter':
-        return 'bg-yellow-900 text-yellow-200'
+        return { letter: 'C', color: 'text-yellow-400' }
       case 'scene':
-        return 'bg-purple-900 text-purple-200'
+        return { letter: 'S', color: 'text-purple-400' }
       default:
-        return 'bg-gray-700 text-gray-200'
+        return { letter: '?', color: 'text-gray-400' }
     }
   }
+
+  const badge = getTypeBadge(node.type)
 
   return (
     <div ref={setNodeRef} style={style}>
@@ -172,11 +174,6 @@ function TreeNode({
           <div className="w-4" />
         )}
 
-        {/* Type Badge */}
-        <span className={`text-xs px-2 py-0.5 rounded font-medium ${getTypeColor(node.type)}`}>
-          {node.type}
-        </span>
-
         {/* Node Title */}
         <button
           onClick={() => {
@@ -195,9 +192,14 @@ function TreeNode({
           {node.title}
         </button>
 
+        {/* Type Badge - Single letter on right */}
+        <span className={`text-xs font-bold ${badge.color}`}>
+          {badge.letter}
+        </span>
+
         {/* Word Count */}
         {node.wordCount !== undefined && node.wordCount > 0 && (
-          <span className="text-xs text-gray-500 ml-2">
+          <span className="text-xs text-gray-500">
             {node.wordCount.toLocaleString()} words
           </span>
         )}
@@ -466,6 +468,14 @@ export function BeatSheet() {
         <AddNodeDialog
           parentId={addDialogParent.id}
           suggestedType={addDialogParent.type}
+          siblingCount={(() => {
+            // Count existing siblings of the same type
+            if (addDialogParent.id === null) {
+              return currentProject?.manuscript.filter(n => n.type === (addDialogParent.type || 'book')).length || 0
+            }
+            const parent = getManuscriptNode(addDialogParent.id)
+            return parent?.children.filter(n => n.type === addDialogParent.type).length || 0
+          })()}
           onAdd={(type: NodeType, title: string) => {
             addManuscriptNode(addDialogParent.id, type, title)
             setShowAddDialog(false)
