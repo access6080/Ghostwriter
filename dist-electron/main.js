@@ -1,7 +1,7 @@
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-import require$$0$4, { ipcMain, dialog, app, BrowserWindow, Menu } from "electron";
+import require$$0$4, { app, ipcMain, dialog, BrowserWindow, Menu } from "electron";
 import { fileURLToPath } from "node:url";
 import path$1 from "node:path";
 import path from "path";
@@ -13,6 +13,9 @@ import require$$0$2 from "events";
 import require$$0$3 from "http";
 import require$$1$1 from "https";
 import { randomBytes } from "crypto";
+import * as lancedb from "@lancedb/lancedb";
+import fs$1 from "fs/promises";
+import { env, pipeline } from "@xenova/transformers";
 function getDefaultExportFromCjs(x) {
   return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
 }
@@ -703,7 +706,7 @@ var hasRequiredPackageJson;
 function requirePackageJson() {
   if (hasRequiredPackageJson) return packageJson;
   hasRequiredPackageJson = 1;
-  const fs$1 = fs;
+  const fs$12 = fs;
   const path$12 = path;
   packageJson = {
     findAndReadPackageJson,
@@ -722,7 +725,7 @@ function requirePackageJson() {
       if (!fileName) {
         return void 0;
       }
-      const json = JSON.parse(fs$1.readFileSync(fileName, "utf8"));
+      const json = JSON.parse(fs$12.readFileSync(fileName, "utf8"));
       const name = (json == null ? void 0 : json.productName) || (json == null ? void 0 : json.name);
       if (!name || name.toLowerCase() === "electron") {
         return void 0;
@@ -741,7 +744,7 @@ function requirePackageJson() {
       const parsedPath = path$12.parse(currentPath);
       const root = parsedPath.root;
       const dir = parsedPath.dir;
-      if (fs$1.existsSync(path$12.join(currentPath, fileName))) {
+      if (fs$12.existsSync(path$12.join(currentPath, fileName))) {
         return path$12.resolve(path$12.join(currentPath, fileName));
       }
       if (currentPath === root) {
@@ -1142,7 +1145,7 @@ var hasRequiredInitialize;
 function requireInitialize() {
   if (hasRequiredInitialize) return initialize;
   hasRequiredInitialize = 1;
-  const fs$1 = fs;
+  const fs$12 = fs;
   const os = require$$1;
   const path$12 = path;
   const preloadInitializeFn = requireElectronLogPreload();
@@ -1197,7 +1200,7 @@ function requireInitialize() {
       );
     } catch {
     }
-    if (!preloadPath || !fs$1.existsSync(preloadPath)) {
+    if (!preloadPath || !fs$12.existsSync(preloadPath)) {
       preloadPath = path$12.join(
         externalApi.getAppUserDataPath() || os.tmpdir(),
         "electron-log-preload.js"
@@ -1209,7 +1212,7 @@ function requireInitialize() {
         console.error(e);
       }
     `;
-      fs$1.writeFileSync(preloadPath, preloadCode, "utf8");
+      fs$12.writeFileSync(preloadPath, preloadCode, "utf8");
     }
     externalApi.setPreloadFileForSessions({
       filePath: preloadPath,
@@ -1972,7 +1975,7 @@ function requireFile$1() {
   if (hasRequiredFile$1) return File_1;
   hasRequiredFile$1 = 1;
   const EventEmitter = require$$0$2;
-  const fs$1 = fs;
+  const fs$12 = fs;
   const os = require$$1;
   class File extends EventEmitter {
     constructor({
@@ -1997,7 +2000,7 @@ function requireFile$1() {
     }
     clear() {
       try {
-        fs$1.writeFileSync(this.path, "", {
+        fs$12.writeFileSync(this.path, "", {
           mode: this.writeOptions.mode,
           flag: "w"
         });
@@ -2027,7 +2030,7 @@ function requireFile$1() {
     getSize() {
       if (this.initialSize === void 0) {
         try {
-          const stats = fs$1.statSync(this.path);
+          const stats = fs$12.statSync(this.path);
           this.initialSize = stats.size;
         } catch (e) {
           this.initialSize = 0;
@@ -2049,7 +2052,7 @@ function requireFile$1() {
       const text = this.asyncWriteQueue.join("");
       this.asyncWriteQueue = [];
       this.hasActiveAsyncWriting = true;
-      fs$1.writeFile(this.path, text, this.writeOptions, (e) => {
+      fs$12.writeFile(this.path, text, this.writeOptions, (e) => {
         file2.hasActiveAsyncWriting = false;
         if (e) {
           file2.emit(
@@ -2078,7 +2081,7 @@ function requireFile$1() {
         return;
       }
       try {
-        fs$1.writeFileSync(this.path, text, this.writeOptions);
+        fs$12.writeFileSync(this.path, text, this.writeOptions);
         this.increaseBytesWrittenCounter(text);
       } catch (e) {
         this.emit(
@@ -2092,12 +2095,12 @@ function requireFile$1() {
   File_1 = File;
   function readFileSyncFromEnd(filePath, bytesCount) {
     const buffer = Buffer.alloc(bytesCount);
-    const stats = fs$1.statSync(filePath);
+    const stats = fs$12.statSync(filePath);
     const readLength = Math.min(stats.size, bytesCount);
     const offset = Math.max(0, stats.size - bytesCount);
-    const fd = fs$1.openSync(filePath, "r");
-    const totalBytes = fs$1.readSync(fd, buffer, 0, readLength, offset);
-    fs$1.closeSync(fd);
+    const fd = fs$12.openSync(filePath, "r");
+    const totalBytes = fs$12.readSync(fd, buffer, 0, readLength, offset);
+    fs$12.closeSync(fd);
     return buffer.toString("utf8", 0, totalBytes);
   }
   return File_1;
@@ -2131,7 +2134,7 @@ function requireFileRegistry() {
   if (hasRequiredFileRegistry) return FileRegistry_1;
   hasRequiredFileRegistry = 1;
   const EventEmitter = require$$0$2;
-  const fs$1 = fs;
+  const fs$12 = fs;
   const path$12 = path;
   const File = requireFile$1();
   const NullFile = requireNullFile();
@@ -2189,8 +2192,8 @@ function requireFileRegistry() {
      * @private
      */
     testFileWriting({ filePath, writeOptions }) {
-      fs$1.mkdirSync(path$12.dirname(filePath), { recursive: true });
-      fs$1.writeFileSync(filePath, "", { flag: "a", mode: writeOptions.mode });
+      fs$12.mkdirSync(path$12.dirname(filePath), { recursive: true });
+      fs$12.writeFileSync(filePath, "", { flag: "a", mode: writeOptions.mode });
     }
   }
   FileRegistry_1 = FileRegistry;
@@ -2201,7 +2204,7 @@ var hasRequiredFile;
 function requireFile() {
   if (hasRequiredFile) return file;
   hasRequiredFile = 1;
-  const fs$1 = fs;
+  const fs$12 = fs;
   const os = require$$1;
   const path$12 = path;
   const FileRegistry = requireFileRegistry();
@@ -2236,7 +2239,7 @@ function requireFile() {
         const oldPath = file2.toString();
         const inf = path$12.parse(oldPath);
         try {
-          fs$1.renameSync(oldPath, path$12.join(inf.dir, `${inf.name}.old${inf.ext}`));
+          fs$12.renameSync(oldPath, path$12.join(inf.dir, `${inf.name}.old${inf.ext}`));
         } catch (e) {
           logConsole("Could not rotate log", e);
           const quarterOfMaxSize = Math.round(transport.maxSize / 4);
@@ -2306,14 +2309,14 @@ function requireFile() {
     function readAllLogs({ fileFilter = (f) => f.endsWith(".log") } = {}) {
       initializeOnFirstAccess();
       const logsPath = path$12.dirname(transport.resolvePathFn(pathVariables));
-      if (!fs$1.existsSync(logsPath)) {
+      if (!fs$12.existsSync(logsPath)) {
         return [];
       }
-      return fs$1.readdirSync(logsPath).map((fileName) => path$12.join(logsPath, fileName)).filter(fileFilter).map((logPath) => {
+      return fs$12.readdirSync(logsPath).map((fileName) => path$12.join(logsPath, fileName)).filter(fileFilter).map((logPath) => {
         try {
           return {
             path: logPath,
-            lines: fs$1.readFileSync(logPath, "utf8").split(os.EOL)
+            lines: fs$12.readFileSync(logPath, "utf8").split(os.EOL)
           };
         } catch {
           return null;
@@ -6238,6 +6241,211 @@ const delete_file = async (file_path) => {
   await fs.promises.unlink(file_path);
   return file_path;
 };
+env.allowRemoteModels = false;
+env.allowLocalModels = true;
+let embeddingPipeline = null;
+const EMBEDDING_MODEL = "Xenova/all-MiniLM-L6-v2";
+async function initEmbeddings() {
+  if (embeddingPipeline) return;
+  console.log("[Embeddings] Initializing embedding model...");
+  try {
+    embeddingPipeline = await pipeline("feature-extraction", EMBEDDING_MODEL, {
+      quantized: true
+      // Use quantized model for faster inference
+    });
+    console.log("[Embeddings] Model loaded successfully");
+  } catch (error) {
+    console.error("[Embeddings] Failed to load model:", error);
+    throw new Error("Failed to initialize embedding model");
+  }
+}
+async function generateEmbedding(text) {
+  if (!embeddingPipeline) {
+    await initEmbeddings();
+  }
+  if (!text || text.trim().length === 0) {
+    throw new Error("Cannot generate embedding for empty text");
+  }
+  try {
+    const output = await embeddingPipeline(text, {
+      pooling: "mean",
+      normalize: true
+    });
+    const embedding = Array.from(output.data);
+    return embedding;
+  } catch (error) {
+    console.error("[Embeddings] Failed to generate embedding:", error);
+    throw new Error("Failed to generate embedding");
+  }
+}
+function getEmbeddingDimension() {
+  return 384;
+}
+let db = null;
+let currentProjectId = null;
+function getVectorDbPath(projectId) {
+  const userDataPath = app.getPath("userData");
+  return path.join(userDataPath, "vectors", projectId);
+}
+async function initVectorDb(projectId) {
+  if (db && currentProjectId === projectId) {
+    return;
+  }
+  await initEmbeddings();
+  const dbPath = getVectorDbPath(projectId);
+  await fs$1.mkdir(dbPath, { recursive: true });
+  console.log("[VectorDB] Initializing database at:", dbPath);
+  try {
+    db = await lancedb.connect(dbPath);
+    currentProjectId = projectId;
+    console.log("[VectorDB] Database initialized successfully");
+  } catch (error) {
+    console.error("[VectorDB] Failed to initialize database:", error);
+    throw new Error("Failed to initialize vector database");
+  }
+}
+async function getCodexTable() {
+  if (!db) {
+    throw new Error("Vector database not initialized");
+  }
+  try {
+    const tables = await db.tableNames();
+    if (tables.includes("codex")) {
+      return await db.openTable("codex");
+    }
+    const emptyData = [];
+    return await db.createTable("codex", emptyData);
+  } catch (error) {
+    console.error("[VectorDB] Failed to get/create table:", error);
+    throw new Error("Failed to access codex table");
+  }
+}
+async function indexEntries(entries) {
+  if (!db) {
+    throw new Error("Vector database not initialized");
+  }
+  if (entries.length === 0) {
+    return;
+  }
+  console.log(`[VectorDB] Indexing ${entries.length} entries...`);
+  try {
+    const table = await getCodexTable();
+    const records = [];
+    for (const entry of entries) {
+      try {
+        const embedding = await generateEmbedding(entry.description);
+        records.push({
+          id: `vec_${entry.id}`,
+          entityId: entry.id,
+          name: entry.name,
+          type: entry.type,
+          description: entry.description,
+          vector: embedding,
+          aliases: entry.aliases || [],
+          createdAt: entry.createdAt
+        });
+      } catch (error) {
+        console.error(`[VectorDB] Failed to generate embedding for ${entry.name}:`, error);
+      }
+    }
+    if (records.length === 0) {
+      console.warn("[VectorDB] No valid records to index");
+      return;
+    }
+    const entityIds = records.map((r) => `'${r.entityId}'`).join(", ");
+    await table.delete(`entityId IN (${entityIds})`);
+    await table.add(records);
+    console.log(`[VectorDB] Successfully indexed ${records.length} entries`);
+  } catch (error) {
+    console.error("[VectorDB] Failed to index entries:", error);
+    throw new Error("Failed to index entries");
+  }
+}
+async function rebuildIndex(entries) {
+  if (!db) {
+    throw new Error("Vector database not initialized");
+  }
+  console.log("[VectorDB] Rebuilding entire index...");
+  try {
+    const tables = await db.tableNames();
+    if (tables.includes("codex")) {
+      await db.dropTable("codex");
+    }
+    await indexEntries(entries);
+    console.log("[VectorDB] Index rebuild complete");
+  } catch (error) {
+    console.error("[VectorDB] Failed to rebuild index:", error);
+    throw new Error("Failed to rebuild index");
+  }
+}
+async function searchLore(query, limit = 5, entityType) {
+  if (!db) {
+    throw new Error("Vector database not initialized");
+  }
+  if (!query || query.trim().length === 0) {
+    return [];
+  }
+  try {
+    const table = await getCodexTable();
+    const queryEmbedding = await generateEmbedding(query);
+    let searchQuery = table.search(queryEmbedding).limit(limit);
+    if (entityType) {
+      searchQuery = searchQuery.where(`type = '${entityType}'`);
+    }
+    const results = await searchQuery.toArray();
+    const searchResults = results.map((row) => ({
+      entityId: row.entityId,
+      name: row.name,
+      type: row.type,
+      description: row.description,
+      score: row._distance || 0,
+      // Lower distance = higher similarity
+      aliases: row.aliases || []
+    }));
+    console.log(`[VectorDB] Found ${searchResults.length} results for query: "${query}"`);
+    return searchResults;
+  } catch (error) {
+    console.error("[VectorDB] Search failed:", error);
+    throw new Error("Search failed");
+  }
+}
+async function deleteEntry(entityId) {
+  if (!db) {
+    throw new Error("Vector database not initialized");
+  }
+  try {
+    const table = await getCodexTable();
+    await table.delete(`entityId = '${entityId}'`);
+    console.log(`[VectorDB] Deleted entry: ${entityId}`);
+  } catch (error) {
+    console.error("[VectorDB] Failed to delete entry:", error);
+  }
+}
+async function getIndexStats() {
+  if (!db) {
+    return {
+      totalEntries: 0,
+      dimension: getEmbeddingDimension(),
+      projectId: null
+    };
+  }
+  try {
+    const table = await getCodexTable();
+    const count = await table.countRows();
+    return {
+      totalEntries: count,
+      dimension: getEmbeddingDimension(),
+      projectId: currentProjectId
+    };
+  } catch (error) {
+    console.error("[VectorDB] Failed to get stats:", error);
+    return {
+      totalEntries: 0,
+      dimension: getEmbeddingDimension(),
+      projectId: currentProjectId
+    };
+  }
+}
 const __dirname$1 = path$1.dirname(fileURLToPath(import.meta.url));
 log.transports.file.level = "info";
 log.transports.console.level = "debug";
@@ -6597,6 +6805,70 @@ ipcMain.handle("file:create-directory", async (_, { path: path2 }) => {
     return { success: true, path: result };
   } catch (error) {
     log.error("Failed to create directory:", error);
+    return { success: false, error: error.message };
+  }
+});
+ipcMain.handle(
+  "ai:search-lore",
+  async (_, {
+    projectId,
+    query,
+    limit = 10,
+    entityType
+  }) => {
+    try {
+      await initVectorDb(projectId);
+      const results = await searchLore(query, limit, entityType);
+      return { success: true, results };
+    } catch (error) {
+      log.error("Failed to search lore:", error);
+      return { success: false, error: error.message };
+    }
+  }
+);
+ipcMain.handle(
+  "ai:index-codex",
+  async (_, { projectId, entries }) => {
+    try {
+      await initVectorDb(projectId);
+      await indexEntries(entries);
+      return { success: true, count: entries.length };
+    } catch (error) {
+      log.error("Failed to index codex:", error);
+      return { success: false, error: error.message };
+    }
+  }
+);
+ipcMain.handle(
+  "ai:rebuild-index",
+  async (_, { projectId, entries }) => {
+    try {
+      await initVectorDb(projectId);
+      await rebuildIndex(entries);
+      return { success: true, count: entries.length };
+    } catch (error) {
+      log.error("Failed to rebuild index:", error);
+      return { success: false, error: error.message };
+    }
+  }
+);
+ipcMain.handle("ai:get-index-stats", async (_, { projectId }) => {
+  try {
+    await initVectorDb(projectId);
+    const stats = await getIndexStats();
+    return { success: true, stats };
+  } catch (error) {
+    log.error("Failed to get index stats:", error);
+    return { success: false, error: error.message };
+  }
+});
+ipcMain.handle("ai:delete-entry", async (_, { projectId, entityId }) => {
+  try {
+    await initVectorDb(projectId);
+    await deleteEntry(entityId);
+    return { success: true };
+  } catch (error) {
+    log.error("Failed to delete entry from index:", error);
     return { success: false, error: error.message };
   }
 });

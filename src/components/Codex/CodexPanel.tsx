@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useProjectStore } from '../../stores/project'
-import { BookMarked, Clock, Sparkles } from 'lucide-react'
+import { BookMarked, Clock, Sparkles, Search } from 'lucide-react'
 import { CodexList } from '../../features/codex/CodexList'
+import { LoreSearch } from '../../features/codex/LoreSearch'
 import { StateTimeline, SceneStatePanel } from '../../features/temporal-state'
 
-type PanelTab = 'codex' | 'timeline' | 'scene-state'
+type PanelTab = 'codex' | 'timeline' | 'scene-state' | 'search'
 
 export function CodexPanel() {
   const { currentProject, activeSceneId } = useProjectStore()
@@ -38,6 +39,17 @@ export function CodexPanel() {
           Codex
         </button>
         <button
+          onClick={() => setActiveTab('search')}
+          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
+            activeTab === 'search'
+              ? 'text-white border-b-2 border-purple-500 bg-gray-800/50'
+              : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+          }`}
+        >
+          <Search className="w-3.5 h-3.5" />
+          Search
+        </button>
+        <button
           onClick={() => setActiveTab('timeline')}
           className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
             activeTab === 'timeline'
@@ -68,6 +80,7 @@ export function CodexPanel() {
       {/* Tab Content */}
       <div className="flex-1 overflow-hidden">
         {activeTab === 'codex' && <CodexList />}
+        {activeTab === 'search' && <LoreSearch />}
         {activeTab === 'timeline' && <StateTimeline />}
         {activeTab === 'scene-state' && activeSceneId && (
           <SceneStatePanel sceneId={activeSceneId} />

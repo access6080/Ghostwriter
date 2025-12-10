@@ -14,6 +14,14 @@ import {
   read_file,
   delete_file,
 } from './project/index.js'
+import {
+  initVectorDb,
+  indexEntries,
+  searchLore,
+  rebuildIndex,
+  deleteEntry,
+  getIndexStats,
+} from './vector-db/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -465,6 +473,97 @@ ipcMain.handle('file:create-directory', async (_, { path }: { path: string }) =>
     return { success: true, path: result }
   } catch (error) {
     log.error('Failed to create directory:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+// =============================================================================
+// VECTOR SEARCH (AI)
+// =============================================================================
+
+/**
+ * Search lore using semantic vector search
+ */
+ipcMain.handle(
+  'ai:search-lore',
+  async (
+    _,
+    {
+      projectId,
+      query,
+      limit = 10,
+      entityType,
+    }: { projectId: string; query: string; limit?: number; entityType?: string }
+  ) => {
+    try {
+      await initVectorDb(projectId)
+      const results = await searchLore(query, limit, entityType)
+      return { success: true, results }
+    } catch (error) {
+      log.error('Failed to search lore:', error)
+      return { success: false, error: (error as Error).message }
+    }
+  }
+)
+
+/**
+ * Index codex entries in vector DB (manual trigger)
+ */
+ipcMain.handle(
+  'ai:index-codex',
+  async (_, { projectId, entries }: { projectId: string; entries: any[] }) => {
+    try {
+      await initVectorDb(projectId)
+      await indexEntries(entries)
+      return { success: true, count: entries.length }
+    } catch (error) {
+      log.error('Failed to index codex:', error)
+      return { success: false, error: (error as Error).message }
+    }
+  }
+)
+
+/**
+ * Rebuild entire vector index from scratch
+ */
+ipcMain.handle(
+  'ai:rebuild-index',
+  async (_, { projectId, entries }: { projectId: string; entries: any[] }) => {
+    try {
+      await initVectorDb(projectId)
+      await rebuildIndex(entries)
+      return { success: true, count: entries.length }
+    } catch (error) {
+      log.error('Failed to rebuild index:', error)
+      return { success: false, error: (error as Error).message }
+    }
+  }
+)
+
+/**
+ * Get vector index statistics
+ */
+ipcMain.handle('ai:get-index-stats', async (_, { projectId }: { projectId: string }) => {
+  try {
+    await initVectorDb(projectId)
+    const stats = await getIndexStats()
+    return { success: true, stats }
+  } catch (error) {
+    log.error('Failed to get index stats:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Delete an entry from vector index
+ */
+ipcMain.handle('ai:delete-entry', async (_, { projectId, entityId }: { projectId: string; entityId: string }) => {
+  try {
+    await initVectorDb(projectId)
+    await deleteEntry(entityId)
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to delete entry from index:', error)
     return { success: false, error: (error as Error).message }
   }
 })

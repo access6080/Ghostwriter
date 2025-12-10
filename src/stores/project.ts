@@ -146,6 +146,14 @@ export const useProjectStore = create<ProjectState>()(
             state.isDirty = false
             state.lastSaved = result.savedAt || new Date().toISOString()
           })
+
+          // Background: Index codex entries for vector search
+          if (targetPath && currentProject.codex) {
+            const entries = Object.values(currentProject.codex.entities).flat()
+            window.ghostwriter.ai.indexCodex(targetPath, entries).catch((err) => {
+              console.error('Failed to index codex entries:', err)
+            })
+          }
         } else if (!result.canceled) {
           throw new Error(result.error || 'Failed to save project')
         }

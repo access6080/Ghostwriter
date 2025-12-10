@@ -374,12 +374,14 @@ A 12-phase incremental development plan to transform the current minimal Electro
    - Visual indicators for modified states (purple badge)
 
 4. ✅ Add timeline visualization:
+
    - Horizontal mini-bar per entity showing all scenes
    - Purple markers indicate where entity states change
    - Click marker → Jump to scene via editor tabs
    - Expandable details showing what changed
 
 5. ✅ Integrate into UI:
+
    - Added tabbed interface to CodexPanel: Codex | Timeline | State
    - State tab requires active scene selection
    - Non-intrusive design - users can ignore if not needed
@@ -500,6 +502,7 @@ A 12-phase incremental development plan to transform the current minimal Electro
    - Model selection dropdowns
    - Test connection buttons
    - Usage tracking (tokens, cost)
+   - add a settings menu tab with a sub menu for ai settings
 
 5. Add IPC handlers:
    ```typescript
@@ -556,6 +559,8 @@ A 12-phase incremental development plan to transform the current minimal Electro
    // Node 3: Consistency Critic (Optional)
    async function critique(context: ContextPacket, prose: string) {
      // Check for contradictions
+     // Parse prose for state changes
+     // Suggest timeline updates
    }
    ```
 
@@ -566,10 +571,23 @@ A 12-phase incremental development plan to transform the current minimal Electro
    - Renderer appends chunks to Tiptap in real-time
 
 4. Add UI controls:
+
    - "Generate" button on scene cards
    - Loading state with cancel button
    - Regenerate/Edit options
    - Token usage display
+
+5. **AI-Assisted State Management:**
+
+   - Parse generated/edited prose to detect entity state changes
+   - Extract state modifications from natural language (e.g., "sword broke" → `weapon: "broken_sword"`)
+   - Show suggestion dialog after generation: "AI detected these state changes: [Review] [Apply]"
+   - Implement Critic node to analyze prose for:
+     - State contradictions (prose says healthy, timeline says injured)
+     - Missing state updates (character loses item but state unchanged)
+     - Continuity errors across scenes
+   - Add natural language input to StateEditor: user types "John is injured" → AI converts to JSON `{ health: "injured" }`
+   - Post-generation review dialog showing entities mentioned and prompt for state changes
 
 **Deliverables:**
 
@@ -577,12 +595,20 @@ A 12-phase incremental development plan to transform the current minimal Electro
 - ✅ Streaming prose generation
 - ✅ Context-aware prompts
 - ✅ UI integration
+- ✅ AI state change detection
+- ✅ Natural language state input
+- ✅ Post-generation state review dialog
+- ✅ Consistency checking (Critic node)
 
 **Acceptance Criteria:**
 
 - Click "Generate" → Stream text appears in editor
 - AI respects entity states from temporal engine
 - Cancel works mid-generation
+- AI suggests state updates based on generated prose
+- User can approve/reject suggested timeline changes
+- Natural language state input converts correctly to JSON
+- Critic flags state contradictions
 
 ---
 

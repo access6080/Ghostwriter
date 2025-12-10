@@ -11,7 +11,7 @@ Implemented the Temporal State Engine - the backbone of the "Split-Brain AI" arc
 
 ### Why Temporal State Matters
 
-1. **Precise vs Fuzzy Context**: Vector search (Phase 8) is excellent for *lore* (static information), but poor for *status* (dynamic information). The temporal state engine provides precise, structured data.
+1. **Precise vs Fuzzy Context**: Vector search (Phase 8) is excellent for _lore_ (static information), but poor for _status_ (dynamic information). The temporal state engine provides precise, structured data.
 
 2. **Solving AI Amnesia**: Even with 200K+ context windows, LLMs struggle to track implicit state changes across a novel. Feeding explicit JSON state (`{ "health": "injured", "location": "kitchen" }`) ensures consistency.
 
@@ -26,7 +26,9 @@ Implemented the Temporal State Engine - the backbone of the "Split-Brain AI" arc
 ## Files Created
 
 ### Core Engine
+
 **`src/features/temporal-state/state-engine.ts`**
+
 - `getSceneState(sceneId, data)` - Get all entity states at a scene
 - `getEntityState(sceneId, entityId, data)` - Get single entity state
 - `hasStateOverride(sceneId, entityId, data)` - Check for overrides
@@ -38,28 +40,35 @@ Implemented the Temporal State Engine - the backbone of the "Split-Brain AI" arc
 - `diffStates(base, new)` - Compare two states
 
 ### UI Components
+
 **`src/features/temporal-state/SceneStatePanel.tsx`**
+
 - Displays entity states for the active scene
 - Non-intrusive: only shows referenced entities
 - Allows adding/editing state overrides inline
 - Visual indicators for modified states
 
 **`src/features/temporal-state/StateOverrideEditor.tsx`**
+
 - Key-value editor for state properties
 - Supports JSON values (numbers, booleans, arrays, objects)
 - Shows which keys are from default vs override
 
 **`src/features/temporal-state/StateTimeline.tsx`**
+
 - Horizontal timeline visualization
 - Shows where entity states change across manuscript
 - Click markers to jump to scenes
 - Sorted by change frequency
 
 **`src/features/temporal-state/index.ts`**
+
 - Clean exports for all components and functions
 
 ### Integration
+
 **`src/components/Codex/CodexPanel.tsx`**
+
 - Added tabbed interface: Codex | Timeline | State
 - State tab shows `SceneStatePanel` for active scene
 - Timeline tab shows `StateTimeline` overview
@@ -68,17 +77,17 @@ Implemented the Temporal State Engine - the backbone of the "Split-Brain AI" arc
 
 ```typescript
 function getSceneState(sceneId: string, data: GhostFile): EntityStateMap {
-  const states: EntityStateMap = {}
+  const states: EntityStateMap = {};
 
   for (const [entityId, entry] of Object.entries(data.codex)) {
-    const baseState = entry.defaultState || {}
-    const override = data.timeline[sceneId]?.[entityId] || {}
-    
+    const baseState = entry.defaultState || {};
+    const override = data.timeline[sceneId]?.[entityId] || {};
+
     // Shallow merge - override wins
-    states[entityId] = { ...baseState, ...override }
+    states[entityId] = { ...baseState, ...override };
   }
 
-  return states
+  return states;
 }
 ```
 
@@ -113,6 +122,7 @@ For Phase 10 (LangGraph), the engine generates:
 ## UI Features
 
 ### Scene State Panel
+
 - Shows entities referenced in the active scene
 - Purple "modified" badge for overridden states
 - Inline key-value editor
@@ -120,12 +130,14 @@ For Phase 10 (LangGraph), the engine generates:
 - Add entity tracking via + button
 
 ### State Timeline
+
 - Mini bar visualization per entity
 - Purple markers for state changes
 - Click to jump to scene
 - Expandable details showing what changed
 
 ### Tab Integration
+
 - Codex tab: Existing entity management
 - Timeline tab: See all state changes across manuscript
 - State tab: Edit states for current scene (requires scene selection)
@@ -141,6 +153,7 @@ For Phase 10 (LangGraph), the engine generates:
 ## Usage Examples
 
 ### Manual State Management
+
 1. Open a scene in the editor
 2. Switch to "State" tab in right sidebar
 3. Click + to add an entity to track
@@ -148,6 +161,7 @@ For Phase 10 (LangGraph), the engine generates:
 5. State persists in project's timeline
 
 ### Viewing Timeline
+
 1. Switch to "Timeline" tab
 2. See entities with state changes
 3. Click entity to expand change list
@@ -156,10 +170,12 @@ For Phase 10 (LangGraph), the engine generates:
 ## Future Enhancements
 
 ### Phase 10 Integration
+
 - AI Critic analyzes prose and suggests state updates
 - Automatic detection: "He got shot" → suggest `health: "injured"`
 
 ### Potential Features
+
 - Undo/redo for state changes
 - State templates (presets like "injured", "dead")
 - Visual state diff between scenes

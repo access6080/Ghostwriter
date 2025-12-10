@@ -38,5 +38,13 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     chooseDirectory: () => electron.ipcRenderer.invoke("file:choose-directory"),
     createDirectory: (path) => electron.ipcRenderer.invoke("file:create-directory", { path }),
     delete: (path) => electron.ipcRenderer.invoke("file:delete", { path })
+  },
+  // AI / Vector Search operations
+  ai: {
+    searchLore: (projectId, query, limit, entityType) => electron.ipcRenderer.invoke("ai:search-lore", { projectId, query, limit, entityType }),
+    indexCodex: (projectId, entries) => electron.ipcRenderer.invoke("ai:index-codex", { projectId, entries }),
+    rebuildIndex: (projectId, entries) => electron.ipcRenderer.invoke("ai:rebuild-index", { projectId, entries }),
+    getIndexStats: (projectId) => electron.ipcRenderer.invoke("ai:get-index-stats", { projectId }),
+    deleteEntry: (projectId, entityId) => electron.ipcRenderer.invoke("ai:delete-entry", { projectId, entityId })
   }
 });

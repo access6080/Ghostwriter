@@ -55,4 +55,18 @@ contextBridge.exposeInMainWorld('ghostwriter', {
     delete: (path: string) =>
       ipcRenderer.invoke('file:delete', { path }),
   },
+
+  // AI / Vector Search operations
+  ai: {
+    searchLore: (projectId: string, query: string, limit?: number, entityType?: string) =>
+      ipcRenderer.invoke('ai:search-lore', { projectId, query, limit, entityType }),
+    indexCodex: (projectId: string, entries: any[]) =>
+      ipcRenderer.invoke('ai:index-codex', { projectId, entries }),
+    rebuildIndex: (projectId: string, entries: any[]) =>
+      ipcRenderer.invoke('ai:rebuild-index', { projectId, entries }),
+    getIndexStats: (projectId: string) =>
+      ipcRenderer.invoke('ai:get-index-stats', { projectId }),
+    deleteEntry: (projectId: string, entityId: string) =>
+      ipcRenderer.invoke('ai:delete-entry', { projectId, entityId }),
+  },
 })
