@@ -1,4 +1,7 @@
 import Store from 'electron-store'
+import { app } from 'electron'
+import path from 'node:path'
+import fs from 'node:fs'
 import { AIProvider } from './providers/base.js'
 import { OpenAIProvider } from './providers/openai.js'
 import { AnthropicProvider } from './providers/anthropic.js'
@@ -59,12 +62,31 @@ export class AIConfig {
   private providers: Map<ProviderName, AIProvider> = new Map()
 
   constructor() {
-    this.store = new Store<AISettings>({
-      name: 'ai-settings',
-      defaults: defaultSettings,
-      // Note: Encryption disabled for development. Enable for production with proper key management.
-      // encryptionKey: 'ghostwriter-ai-encryption-key-v1',
-    })
+    try {
+      // Try to initialize the store
+      this.store = new Store<AISettings>({
+        name: 'ai-settings',
+        defaults: defaultSettings,
+        // Note: Encryption disabled for development. Enable for production with proper key management.
+        // encryptionKey: 'ghostwriter-ai-encryption-key-v1',
+      })
+    } catch (error) {
+      // If the store is corrupted, delete it and recreate
+      console.error('Failed to load AI settings, resetting:', error)
+      const configPath = path.join(app.getPath('userData'), 'ai-settings.json')
+      try {
+        if (fs.existsSync(configPath)) {
+          fs.unlinkSync(configPath)
+        }
+      } catch (deleteError) {
+        console.error('Failed to delete corrupted settings:', deleteError)
+      }
+      // Recreate store with defaults
+      this.store = new Store<AISettings>({
+        name: 'ai-settings',
+        defaults: defaultSettings,
+      })
+    }
   }
 
   /**

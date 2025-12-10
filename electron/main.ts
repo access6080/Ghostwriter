@@ -592,14 +592,21 @@ ipcMain.handle('ai:delete-entry', async (_, { projectId, entityId }: { projectId
 // IPC HANDLERS - AI PROVIDER SETTINGS
 // =============================================================================
 
-const aiConfig = getAIConfig()
+// Lazy initialization - only create when first accessed
+let aiConfig: ReturnType<typeof getAIConfig> | null = null
+function getAIConfigInstance() {
+  if (!aiConfig) {
+    aiConfig = getAIConfig()
+  }
+  return aiConfig
+}
 
 /**
  * Get AI settings
  */
 ipcMain.handle('ai:get-settings', async () => {
   try {
-    const settings = aiConfig.getSettings()
+    const settings = getAIConfigInstance().getSettings()
     return { success: true, settings }
   } catch (error) {
     log.error('Failed to get AI settings:', error)
@@ -612,7 +619,7 @@ ipcMain.handle('ai:get-settings', async () => {
  */
 ipcMain.handle('ai:update-settings', async (_, settings: Partial<AISettings>) => {
   try {
-    aiConfig.updateSettings(settings)
+    getAIConfigInstance().updateSettings(settings)
     return { success: true }
   } catch (error) {
     log.error('Failed to update AI settings:', error)
@@ -625,7 +632,7 @@ ipcMain.handle('ai:update-settings', async (_, settings: Partial<AISettings>) =>
  */
 ipcMain.handle('ai:set-api-key', async (_, { provider, apiKey }: { provider: ProviderName; apiKey: string }) => {
   try {
-    aiConfig.setApiKey(provider, apiKey)
+    getAIConfigInstance().setApiKey(provider, apiKey)
     return { success: true }
   } catch (error) {
     log.error('Failed to set API key:', error)
@@ -638,7 +645,7 @@ ipcMain.handle('ai:set-api-key', async (_, { provider, apiKey }: { provider: Pro
  */
 ipcMain.handle('ai:set-model', async (_, { provider, model }: { provider: ProviderName; model: string }) => {
   try {
-    aiConfig.setModel(provider, model)
+    getAIConfigInstance().setModel(provider, model)
     return { success: true }
   } catch (error) {
     log.error('Failed to set model:', error)
@@ -651,7 +658,7 @@ ipcMain.handle('ai:set-model', async (_, { provider, model }: { provider: Provid
  */
 ipcMain.handle('ai:set-active-provider', async (_, provider: ProviderName) => {
   try {
-    aiConfig.setActiveProvider(provider)
+    getAIConfigInstance().setActiveProvider(provider)
     return { success: true }
   } catch (error) {
     log.error('Failed to set active provider:', error)
@@ -664,7 +671,7 @@ ipcMain.handle('ai:set-active-provider', async (_, provider: ProviderName) => {
  */
 ipcMain.handle('ai:test-connection', async (_, provider: ProviderName) => {
   try {
-    const providerInstance = aiConfig.getProvider(provider)
+    const providerInstance = getAIConfigInstance().getProvider(provider)
     if (!providerInstance) {
       return { success: false, error: 'API key not configured' }
     }
@@ -681,7 +688,7 @@ ipcMain.handle('ai:test-connection', async (_, provider: ProviderName) => {
  */
 ipcMain.handle('ai:get-models', async (_, provider: ProviderName) => {
   try {
-    const providerInstance = aiConfig.getProvider(provider)
+    const providerInstance = getAIConfigInstance().getProvider(provider)
     if (!providerInstance) {
       return { success: false, error: 'API key not configured' }
     }
@@ -698,12 +705,12 @@ ipcMain.handle('ai:get-models', async (_, provider: ProviderName) => {
  */
 ipcMain.handle('ai:complete', async (_, options: AICompletionOptions) => {
   try {
-    const provider = aiConfig.getActiveProvider()
+    const provider = getAIConfigInstance().getActiveProvider()
     if (!provider) {
       return { success: false, error: 'No active AI provider configured' }
     }
     const result = await provider.complete(options)
-    aiConfig.trackUsage(result.usage.totalTokens, result.usage.estimatedCost)
+    getAIConfigInstance().trackUsage(result.usage.totalTokens, result.usage.estimatedCost)
     return { success: true, result }
   } catch (error) {
     log.error('AI completion failed:', error)
@@ -716,7 +723,7 @@ ipcMain.handle('ai:complete', async (_, options: AICompletionOptions) => {
  */
 ipcMain.handle('ai:reset-usage', async () => {
   try {
-    aiConfig.resetUsage()
+    getAIConfigInstance().resetUsage()
     return { success: true }
   } catch (error) {
     log.error('Failed to reset usage:', error)

@@ -1,1 +1,69 @@
-"use strict";const i=require("electron");i.contextBridge.exposeInMainWorld("ipcRenderer",{on(...e){const[r,n]=e;return i.ipcRenderer.on(r,(o,...t)=>n(o,...t))},off(...e){const[r,...n]=e;return i.ipcRenderer.off(r,...n)},send(...e){const[r,...n]=e;return i.ipcRenderer.send(r,...n)},invoke(...e){const[r,...n]=e;return i.ipcRenderer.invoke(r,...n)}});i.contextBridge.exposeInMainWorld("ghostwriter",{project:{create:(e,r)=>i.ipcRenderer.invoke("project:create",{title:e,author:r}),open:e=>i.ipcRenderer.invoke("project:open",{filePath:e}),save:(e,r)=>i.ipcRenderer.invoke("project:save",{filePath:e,data:r}),validate:e=>i.ipcRenderer.invoke("project:validate",{data:e})},assets:{copyImage:(e,r)=>i.ipcRenderer.invoke("assets:copy-image",{sourcePath:e,projectPath:r})},file:{create:(e,r)=>i.ipcRenderer.invoke("file:create",{path:e,content:r}),write:(e,r)=>i.ipcRenderer.invoke("file:write",{path:e,content:r}),read:e=>i.ipcRenderer.invoke("file:read",{path:e}),chooseDirectory:()=>i.ipcRenderer.invoke("file:choose-directory"),createDirectory:e=>i.ipcRenderer.invoke("file:create-directory",{path:e}),delete:e=>i.ipcRenderer.invoke("file:delete",{path:e})},ai:{searchLore:(e,r,n,o)=>i.ipcRenderer.invoke("ai:search-lore",{projectId:e,query:r,limit:n,entityType:o}),indexCodex:(e,r)=>i.ipcRenderer.invoke("ai:index-codex",{projectId:e,entries:r}),rebuildIndex:(e,r)=>i.ipcRenderer.invoke("ai:rebuild-index",{projectId:e,entries:r}),getIndexStats:e=>i.ipcRenderer.invoke("ai:get-index-stats",{projectId:e}),deleteEntry:(e,r)=>i.ipcRenderer.invoke("ai:delete-entry",{projectId:e,entityId:r}),getSettings:()=>i.ipcRenderer.invoke("ai:get-settings"),updateSettings:e=>i.ipcRenderer.invoke("ai:update-settings",e),setApiKey:(e,r)=>i.ipcRenderer.invoke("ai:set-api-key",{provider:e,apiKey:r}),setModel:(e,r)=>i.ipcRenderer.invoke("ai:set-model",{provider:e,model:r}),setActiveProvider:e=>i.ipcRenderer.invoke("ai:set-active-provider",e),testConnection:e=>i.ipcRenderer.invoke("ai:test-connection",e),getModels:e=>i.ipcRenderer.invoke("ai:get-models",e),complete:e=>i.ipcRenderer.invoke("ai:complete",e),resetUsage:()=>i.ipcRenderer.invoke("ai:reset-usage")},window:{minimize:()=>i.ipcRenderer.invoke("window:minimize"),maximize:()=>i.ipcRenderer.invoke("window:maximize"),close:()=>i.ipcRenderer.invoke("window:close"),isMaximized:()=>i.ipcRenderer.invoke("window:is-maximized")},platform:process.platform});
+"use strict";
+const electron = require("electron");
+electron.contextBridge.exposeInMainWorld("ipcRenderer", {
+  on(...args) {
+    const [channel, listener] = args;
+    return electron.ipcRenderer.on(channel, (event, ...args2) => listener(event, ...args2));
+  },
+  off(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.off(channel, ...omit);
+  },
+  send(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.send(channel, ...omit);
+  },
+  invoke(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.invoke(channel, ...omit);
+  }
+});
+electron.contextBridge.exposeInMainWorld("ghostwriter", {
+  // Project operations
+  project: {
+    create: (title, author) => electron.ipcRenderer.invoke("project:create", { title, author }),
+    open: (filePath) => electron.ipcRenderer.invoke("project:open", { filePath }),
+    save: (filePath, data) => electron.ipcRenderer.invoke("project:save", { filePath, data }),
+    validate: (data) => electron.ipcRenderer.invoke("project:validate", { data })
+  },
+  // Asset operations
+  assets: {
+    copyImage: (sourcePath, projectPath) => electron.ipcRenderer.invoke("assets:copy-image", { sourcePath, projectPath })
+  },
+  // File operations
+  file: {
+    create: (path, content) => electron.ipcRenderer.invoke("file:create", { path, content }),
+    write: (path, content) => electron.ipcRenderer.invoke("file:write", { path, content }),
+    read: (path) => electron.ipcRenderer.invoke("file:read", { path }),
+    chooseDirectory: () => electron.ipcRenderer.invoke("file:choose-directory"),
+    createDirectory: (path) => electron.ipcRenderer.invoke("file:create-directory", { path }),
+    delete: (path) => electron.ipcRenderer.invoke("file:delete", { path })
+  },
+  // AI / Vector Search operations
+  ai: {
+    searchLore: (projectId, query, limit, entityType) => electron.ipcRenderer.invoke("ai:search-lore", { projectId, query, limit, entityType }),
+    indexCodex: (projectId, entries) => electron.ipcRenderer.invoke("ai:index-codex", { projectId, entries }),
+    rebuildIndex: (projectId, entries) => electron.ipcRenderer.invoke("ai:rebuild-index", { projectId, entries }),
+    getIndexStats: (projectId) => electron.ipcRenderer.invoke("ai:get-index-stats", { projectId }),
+    deleteEntry: (projectId, entityId) => electron.ipcRenderer.invoke("ai:delete-entry", { projectId, entityId }),
+    // AI Provider Settings
+    getSettings: () => electron.ipcRenderer.invoke("ai:get-settings"),
+    updateSettings: (settings) => electron.ipcRenderer.invoke("ai:update-settings", settings),
+    setApiKey: (provider, apiKey) => electron.ipcRenderer.invoke("ai:set-api-key", { provider, apiKey }),
+    setModel: (provider, model) => electron.ipcRenderer.invoke("ai:set-model", { provider, model }),
+    setActiveProvider: (provider) => electron.ipcRenderer.invoke("ai:set-active-provider", provider),
+    testConnection: (provider) => electron.ipcRenderer.invoke("ai:test-connection", provider),
+    getModels: (provider) => electron.ipcRenderer.invoke("ai:get-models", provider),
+    complete: (options) => electron.ipcRenderer.invoke("ai:complete", options),
+    resetUsage: () => electron.ipcRenderer.invoke("ai:reset-usage")
+  },
+  // Window controls
+  window: {
+    minimize: () => electron.ipcRenderer.invoke("window:minimize"),
+    maximize: () => electron.ipcRenderer.invoke("window:maximize"),
+    close: () => electron.ipcRenderer.invoke("window:close"),
+    isMaximized: () => electron.ipcRenderer.invoke("window:is-maximized")
+  },
+  // Platform info
+  platform: process.platform
+});
