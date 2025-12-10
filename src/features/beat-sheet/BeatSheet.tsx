@@ -8,6 +8,8 @@ import {
   useSensor,
   useSensors,
   DragEndEvent,
+  DragOverEvent,
+  DragStartEvent,
 } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -21,26 +23,87 @@ import { AddNodeDialog } from './AddNodeDialog'
 import type { ManuscriptNode, NodeType } from '../../../electron/project/types'
 
 /**
+ * Helper functions for tree operations
+ */
+
+// Get all node IDs recursively for DndContext
+function getAllNodeIds(nodes: ManuscriptNode[]): string[] {
+  const ids: string[] = []
+  for (const node of nodes) {
+    ids.push(node.id)
+    if (node.children.length > 0) {
+      ids.push(...getAllNodeIds(node.children))
+    }
+  }
+  return ids
+}
+
+// Find a node by ID in the tree
+function findNodeById(nodes: ManuscriptNode[], id: string): ManuscriptNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    const found = findNodeById(node.children, id)
+    if (found) return found
+  }
+  return null
+}
+
+// Find parent of a node
+function findParentNode(nodes: ManuscriptNode[], targetId: string, parent: ManuscriptNode | null = null): ManuscriptNode | null {
+  for (const node of nodes) {
+    if (node.id === targetId) return parent
+    const found = findParentNode(node.children, targetId, node)
+    if (found !== null) return found
+  }
+  return null
+}
+
+// Get the hierarchy level (book=0, act=1, chapter=2, scene=3)
+function getNodeLevel(type: NodeType): number {
+  const levels: Record<NodeType, number> = { book: 0, act: 1, chapter: 2, scene: 3 }
+  return levels[type]
+}
+
+// Check if dragging node can be dropped into target
+function canDropInto(draggedNode: ManuscriptNode, targetNode: ManuscriptNode): boolean {
+  const dragLevel = getNodeLevel(draggedNode.type)
+  const targetLevel = getNodeLevel(targetNode.type)
+  
+  // Can only drop into a node one level up
+  // e.g., act can drop into book, chapter into act, scene into chapter
+  return dragLevel === targetLevel + 1
+}
+
+// Check if node is a descendant of another node
+function isDescendant(parent: ManuscriptNode, childId: string): boolean {
+  for (const child of parent.children) {
+    if (child.id === childId) return true
+    if (isDescendant(child, childId)) return true
+  }
+  return false
+}
+
+/**
  * Sortable tree node component
  */
 function TreeNode({
   node,
-  parentId,
-  isExpanded,
+  expandedNodes,
   onToggleExpand,
   onAddChild,
   onDelete,
   activeSceneId,
   onSelectScene,
+  dragOverNodeId,
 }: {
   node: ManuscriptNode
-  parentId: string | null
-  isExpanded: boolean
+  expandedNodes: Set<string>
   onToggleExpand: (id: string) => void
   onAddChild: (parentId: string, type: NodeType) => void
   onDelete: (id: string) => void
   activeSceneId: string | null
   onSelectScene: (id: string) => void
+  dragOverNodeId: string | null
 }) {
   const {
     attributes,
@@ -59,6 +122,8 @@ function TreeNode({
 
   const hasChildren = node.children.length > 0
   const isScene = node.type === 'scene'
+  const isExpanded = expandedNodes.has(node.id)
+  const isDragOver = dragOverNodeId === node.id
 
   // Get type color
   const getTypeColor = (type: NodeType) => {
@@ -81,7 +146,7 @@ function TreeNode({
       <div
         className={`flex items-center gap-2 px-2 py-1.5 my-0.5 rounded hover:bg-gray-800 transition-colors ${
           isScene && activeSceneId === node.id ? 'bg-blue-900 border border-blue-700' : ''
-        }`}
+        } ${isDragOver ? 'ring-2 ring-blue-500 bg-blue-900/20' : ''}`}
       >
         {/* Drag Handle */}
         <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing">
@@ -118,7 +183,7 @@ function TreeNode({
         </button>
 
         {/* Word Count */}
-        {node.wordCount > 0 && (
+        {node.wordCount !== undefined && node.wordCount > 0 && (
           <span className="text-xs text-gray-500 ml-2">
             {node.wordCount.toLocaleString()} words
           </span>
@@ -156,31 +221,19 @@ function TreeNode({
             <TreeNode
               key={child.id}
               node={child}
-              parentId={node.id}
-              isExpanded={isExpanded}
+              expandedNodes={expandedNodes}
               onToggleExpand={onToggleExpand}
               onAddChild={onAddChild}
               onDelete={onDelete}
               activeSceneId={activeSceneId}
               onSelectScene={onSelectScene}
+              dragOverNodeId={dragOverNodeId}
             />
           ))}
         </div>
       )}
     </div>
   )
-}
-
-/**
- * Recursive function to find node in tree
- */
-function findNodeInTree(nodes: ManuscriptNode[], id: string): ManuscriptNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const found = findNodeInTree(node.children, id)
-    if (found) return found
-  }
-  return null
 }
 
 /**
@@ -203,6 +256,12 @@ export function BeatSheet() {
   const [addDialogParent, setAddDialogParent] = useState<{ id: string | null; type?: NodeType }>({
     id: null,
   })
+  const [dragOverNodeId, setDragOverNodeId] = useState<string | null>(null)
+
+  // Collect all node IDs for DndContext
+  const allNodeIds = useMemo(() => {
+    return currentProject ? getAllNodeIds(currentProject.manuscript) : []
+  }, [currentProject])
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -236,17 +295,75 @@ export function BeatSheet() {
     setActiveScene(id)
   }
 
+  const handleDragStart = (event: DragStartEvent) => {
+    // Track dragging state if needed for visual feedback
+    console.log('Drag started:', event.active.id)
+  }
+
+  const handleDragOver = (event: DragOverEvent) => {
+    const { active, over } = event
+    if (!over || !currentProject) {
+      setDragOverNodeId(null)
+      return
+    }
+
+    const draggedNode = findNodeById(currentProject.manuscript, String(active.id))
+    const overNode = findNodeById(currentProject.manuscript, String(over.id))
+
+    if (!draggedNode || !overNode) {
+      setDragOverNodeId(null)
+      return
+    }
+
+    // Check if we can drop into this node
+    if (canDropInto(draggedNode, overNode) && !isDescendant(draggedNode, overNode.id)) {
+      setDragOverNodeId(String(over.id))
+    } else {
+      setDragOverNodeId(null)
+    }
+  }
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
-    if (!over || active.id === over.id) return
+    setDragOverNodeId(null)
 
-    // Find the nodes being dragged
-    const draggedNode = findNodeInTree(currentProject?.manuscript || [], String(active.id))
-    if (!draggedNode) return
+    if (!over || active.id === over.id || !currentProject) return
 
-    // For now, just reorder at same level
-    // Future: implement proper tree reordering
-    console.log('Drag:', active.id, 'Over:', over.id)
+    const draggedNode = findNodeById(currentProject.manuscript, String(active.id))
+    const overNode = findNodeById(currentProject.manuscript, String(over.id))
+
+    if (!draggedNode || !overNode) return
+
+    // Check if this is a valid drop
+    if (canDropInto(draggedNode, overNode) && !isDescendant(draggedNode, overNode.id)) {
+      // Drop into the over node as a child
+      const newParentId = overNode.id
+      const newIndex = overNode.children.length // Add to end of children
+      
+      moveManuscriptNode(draggedNode.id, newParentId, newIndex)
+      
+      // Auto-expand the parent to show the moved node
+      if (!expandedNodes.has(overNode.id)) {
+        setExpandedNodes(prev => new Set([...prev, overNode.id]))
+      }
+    } else {
+      // Try to drop at the same level (reordering)
+      const draggedParent = findParentNode(currentProject.manuscript, draggedNode.id)
+      const overParent = findParentNode(currentProject.manuscript, overNode.id)
+      
+      // Only allow reordering within the same parent
+      if (draggedParent?.id === overParent?.id) {
+        const parentId = draggedParent?.id || null
+        const siblings = parentId 
+          ? findNodeById(currentProject.manuscript, parentId)?.children || []
+          : currentProject.manuscript
+        
+        const overIndex = siblings.findIndex(n => n.id === overNode.id)
+        if (overIndex !== -1) {
+          moveManuscriptNode(draggedNode.id, parentId, overIndex)
+        }
+      }
+    }
   }
 
   const handleQuickAdd = () => {
@@ -284,9 +401,15 @@ export function BeatSheet() {
             <p className="text-xs mt-1">Click "Add Book" to start</p>
           </div>
         ) : (
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <DndContext 
+            sensors={sensors} 
+            collisionDetection={closestCenter} 
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+          >
             <SortableContext
-              items={currentProject.manuscript.map((n) => n.id)}
+              items={allNodeIds}
               strategy={verticalListSortingStrategy}
             >
               <div className="space-y-0">
@@ -294,13 +417,13 @@ export function BeatSheet() {
                   <TreeNode
                     key={node.id}
                     node={node}
-                    parentId={null}
-                    isExpanded={expandedNodes.has(node.id)}
+                    expandedNodes={expandedNodes}
                     onToggleExpand={handleToggleExpand}
                     onAddChild={handleAddNode}
                     onDelete={handleDeleteNode}
                     activeSceneId={activeSceneId}
                     onSelectScene={handleSelectScene}
+                    dragOverNodeId={dragOverNodeId}
                   />
                 ))}
               </div>
@@ -314,7 +437,7 @@ export function BeatSheet() {
         <AddNodeDialog
           parentId={addDialogParent.id}
           suggestedType={addDialogParent.type}
-          onAdd={(type, title) => {
+          onAdd={(type: NodeType, title: string) => {
             addManuscriptNode(addDialogParent.id, type, title)
             setShowAddDialog(false)
           }}
