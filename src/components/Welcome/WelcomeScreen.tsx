@@ -1,4 +1,4 @@
-import { FolderOpen, FilePlus, BookOpen, Github, Clock } from 'lucide-react'
+import { FolderOpen, FilePlus, BookOpen, Clock } from 'lucide-react'
 import { useProjectStore } from '../../stores/project'
 import { useState } from 'react'
 import { motion } from 'framer-motion'

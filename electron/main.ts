@@ -22,6 +22,9 @@ import {
   deleteEntry,
   getIndexStats,
 } from './vector-db/index.js'
+import { getAIConfig } from './ai/config.js'
+import type { ProviderName, AISettings } from './ai/config.js'
+import type { AICompletionOptions } from './ai/providers/base.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -190,6 +193,14 @@ function createApplicationMenu() {
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },
+        { type: 'separator' },
+        {
+          label: 'Settings',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            win?.webContents.send('menu:open-settings')
+          }
+        },
         ...(process.platform === 'darwin' ? [
           { type: 'separator' as const },
           { role: 'front' as const },
@@ -231,11 +242,20 @@ function createApplicationMenu() {
 }
 
 function createWindow() {
+  const isMac = process.platform === 'darwin'
+  
   win = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1024,
     minHeight: 768,
+    frame: false,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    titleBarOverlay: !isMac ? {
+      color: '#09090B',
+      symbolColor: '#D99E36',
+      height: 40
+    } : undefined,
     icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
@@ -566,6 +586,166 @@ ipcMain.handle('ai:delete-entry', async (_, { projectId, entityId }: { projectId
     log.error('Failed to delete entry from index:', error)
     return { success: false, error: (error as Error).message }
   }
+})
+
+// =============================================================================
+// IPC HANDLERS - AI PROVIDER SETTINGS
+// =============================================================================
+
+const aiConfig = getAIConfig()
+
+/**
+ * Get AI settings
+ */
+ipcMain.handle('ai:get-settings', async () => {
+  try {
+    const settings = aiConfig.getSettings()
+    return { success: true, settings }
+  } catch (error) {
+    log.error('Failed to get AI settings:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Update AI settings
+ */
+ipcMain.handle('ai:update-settings', async (_, settings: Partial<AISettings>) => {
+  try {
+    aiConfig.updateSettings(settings)
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to update AI settings:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Set API key for a provider
+ */
+ipcMain.handle('ai:set-api-key', async (_, { provider, apiKey }: { provider: ProviderName; apiKey: string }) => {
+  try {
+    aiConfig.setApiKey(provider, apiKey)
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to set API key:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Set model for a provider
+ */
+ipcMain.handle('ai:set-model', async (_, { provider, model }: { provider: ProviderName; model: string }) => {
+  try {
+    aiConfig.setModel(provider, model)
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to set model:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Set active provider
+ */
+ipcMain.handle('ai:set-active-provider', async (_, provider: ProviderName) => {
+  try {
+    aiConfig.setActiveProvider(provider)
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to set active provider:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Test provider connection
+ */
+ipcMain.handle('ai:test-connection', async (_, provider: ProviderName) => {
+  try {
+    const providerInstance = aiConfig.getProvider(provider)
+    if (!providerInstance) {
+      return { success: false, error: 'API key not configured' }
+    }
+    const result = await providerInstance.testConnection()
+    return { success: result.success, error: result.error }
+  } catch (error) {
+    log.error('Failed to test connection:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Get available models for a provider
+ */
+ipcMain.handle('ai:get-models', async (_, provider: ProviderName) => {
+  try {
+    const providerInstance = aiConfig.getProvider(provider)
+    if (!providerInstance) {
+      return { success: false, error: 'API key not configured' }
+    }
+    const models = await providerInstance.getAvailableModels()
+    return { success: true, models }
+  } catch (error) {
+    log.error('Failed to get models:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * AI completion
+ */
+ipcMain.handle('ai:complete', async (_, options: AICompletionOptions) => {
+  try {
+    const provider = aiConfig.getActiveProvider()
+    if (!provider) {
+      return { success: false, error: 'No active AI provider configured' }
+    }
+    const result = await provider.complete(options)
+    aiConfig.trackUsage(result.usage.totalTokens, result.usage.estimatedCost)
+    return { success: true, result }
+  } catch (error) {
+    log.error('AI completion failed:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
+ * Reset usage statistics
+ */
+ipcMain.handle('ai:reset-usage', async () => {
+  try {
+    aiConfig.resetUsage()
+    return { success: true }
+  } catch (error) {
+    log.error('Failed to reset usage:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+// =============================================================================
+// IPC HANDLERS - WINDOW CONTROLS
+// =============================================================================
+
+ipcMain.handle('window:minimize', () => {
+  win?.minimize()
+})
+
+ipcMain.handle('window:maximize', () => {
+  if (win?.isMaximized()) {
+    win.unmaximize()
+  } else {
+    win?.maximize()
+  }
+})
+
+ipcMain.handle('window:close', () => {
+  win?.close()
+})
+
+ipcMain.handle('window:is-maximized', () => {
+  return win?.isMaximized() || false
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

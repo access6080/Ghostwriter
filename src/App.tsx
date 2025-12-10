@@ -1,10 +1,13 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
 import { ProseEditor } from './features/prose-editor/ProseEditor'
 import { CodexPanel } from './components/Codex/CodexPanel'
 import { StatusBar } from './components/StatusBar/StatusBar'
 import { WelcomeScreen } from './components/Welcome/WelcomeScreen'
+import { CustomTitleBar } from './components/TitleBar/CustomTitleBar'
+import { SettingsPanel } from './features/settings/SettingsPanel'
+import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
 
 function App() {
   const {
@@ -18,6 +21,9 @@ function App() {
     addCodexEntry,
     addManuscriptNode,
   } = useProjectStore()
+
+  const [showSettings, setShowSettings] = useState(false)
+  const [showQuickActions, setShowQuickActions] = useState(false)
 
   useEffect(() => {
     setupAutoSave()
@@ -74,6 +80,8 @@ function App() {
       console.log(`Added ${nodeType}: ${title}`)
     }
 
+    const handleOpenSettings = () => setShowSettings(true)
+
     window.ipcRenderer.on('menu:new-project', handleNewProject)
     window.ipcRenderer.on('menu:open-project', handleOpenProject)
     window.ipcRenderer.on('menu:save-project', handleSaveProject)
@@ -81,6 +89,17 @@ function App() {
     window.ipcRenderer.on('menu:close-project', handleCloseProject)
     window.ipcRenderer.on('menu:add-entity', handleAddEntity)
     window.ipcRenderer.on('menu:add-node', handleAddNode)
+    window.ipcRenderer.on('menu:open-settings', handleOpenSettings)
+
+    // Keyboard shortcut for quick actions (Cmd+K / Ctrl+K)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        setShowQuickActions((prev) => !prev)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
 
     return () => {
       window.ipcRenderer.off('menu:new-project', handleNewProject)
@@ -90,6 +109,8 @@ function App() {
       window.ipcRenderer.off('menu:close-project', handleCloseProject)
       window.ipcRenderer.off('menu:add-entity', handleAddEntity)
       window.ipcRenderer.off('menu:add-node', handleAddNode)
+      window.ipcRenderer.off('menu:open-settings', handleOpenSettings)
+      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [currentProject, isDirty, createProject, loadProject, saveProject, closeProject, addCodexEntry, addManuscriptNode])
 
@@ -138,10 +159,37 @@ function App() {
     }
   }
 
+  const handleAddEntityFromQuickActions = (entityType: 'character' | 'location' | 'item' | 'lore') => {
+    if (!currentProject) {
+      alert('Please open or create a project first')
+      return
+    }
+    
+    const name = window.prompt(`Enter ${entityType} name:`)
+    if (!name) return
+    
+    const description = window.prompt(`Enter ${entityType} description:`)
+    if (!description) return
+    
+    try {
+      addCodexEntry(entityType, {
+        name,
+        description,
+        aliases: [],
+        defaultState: {},
+      })
+    } catch (error) {
+      console.error('Failed to add entity:', error)
+    }
+  }
+
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
       {/* Animated Gradient Mesh Background */}
       <div className="gradient-mesh" />
+      
+      {/* Custom Title Bar */}
+      <CustomTitleBar onOpenSettings={() => setShowSettings(true)} />
       
       {/* Show Welcome Screen if no project is loaded */}
       {!currentProject ? (
@@ -169,6 +217,23 @@ function App() {
           {/* Bottom Status Bar */}
           <StatusBar />
         </>
+      )}
+
+      {/* Settings Panel */}
+      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
+
+      {/* Quick Actions Panel */}
+      {showQuickActions && (
+        <QuickActionsPanel
+          onClose={() => setShowQuickActions(false)}
+          onNewProject={handleCreateProject}
+          onOpenProject={handleOpenProjectAction}
+          onOpenSettings={() => {
+            setShowQuickActions(false)
+            setShowSettings(true)
+          }}
+          onAddEntity={handleAddEntityFromQuickActions}
+        />
       )}
     </div>
   )

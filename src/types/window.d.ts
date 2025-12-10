@@ -57,6 +57,29 @@ declare global {
         chooseDirectory(): Promise<FileResult>
         createDirectory(path: string): Promise<FileResult>
       }
+      ai: {
+        searchLore(projectId: string, query: string, limit?: number, entityType?: string): Promise<any>
+        indexCodex(projectId: string, entries: any[]): Promise<any>
+        rebuildIndex(projectId: string, entries: any[]): Promise<any>
+        getIndexStats(projectId: string): Promise<any>
+        deleteEntry(projectId: string, entityId: string): Promise<any>
+        getSettings(): Promise<any>
+        updateSettings(settings: any): Promise<any>
+        setApiKey(provider: string, apiKey: string): Promise<any>
+        setModel(provider: string, model: string): Promise<any>
+        setActiveProvider(provider: string): Promise<any>
+        testConnection(provider: string): Promise<any>
+        getModels(provider: string): Promise<any>
+        complete(options: any): Promise<any>
+        resetUsage(): Promise<any>
+      }
+      window: {
+        minimize(): Promise<void>
+        maximize(): Promise<void>
+        close(): Promise<void>
+        isMaximized(): Promise<boolean>
+      }
+      platform: string
     }
   }
 }

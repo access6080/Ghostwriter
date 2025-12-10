@@ -68,5 +68,35 @@ contextBridge.exposeInMainWorld('ghostwriter', {
       ipcRenderer.invoke('ai:get-index-stats', { projectId }),
     deleteEntry: (projectId: string, entityId: string) =>
       ipcRenderer.invoke('ai:delete-entry', { projectId, entityId }),
+    // AI Provider Settings
+    getSettings: () =>
+      ipcRenderer.invoke('ai:get-settings'),
+    updateSettings: (settings: any) =>
+      ipcRenderer.invoke('ai:update-settings', settings),
+    setApiKey: (provider: string, apiKey: string) =>
+      ipcRenderer.invoke('ai:set-api-key', { provider, apiKey }),
+    setModel: (provider: string, model: string) =>
+      ipcRenderer.invoke('ai:set-model', { provider, model }),
+    setActiveProvider: (provider: string) =>
+      ipcRenderer.invoke('ai:set-active-provider', provider),
+    testConnection: (provider: string) =>
+      ipcRenderer.invoke('ai:test-connection', provider),
+    getModels: (provider: string) =>
+      ipcRenderer.invoke('ai:get-models', provider),
+    complete: (options: any) =>
+      ipcRenderer.invoke('ai:complete', options),
+    resetUsage: () =>
+      ipcRenderer.invoke('ai:reset-usage'),
   },
+
+  // Window controls
+  window: {
+    minimize: () => ipcRenderer.invoke('window:minimize'),
+    maximize: () => ipcRenderer.invoke('window:maximize'),
+    close: () => ipcRenderer.invoke('window:close'),
+    isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  },
+
+  // Platform info
+  platform: process.platform,
 })
