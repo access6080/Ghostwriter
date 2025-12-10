@@ -1,0 +1,256 @@
+import { useEffect, useCallback, useState, useMemo } from 'react'
+import { useEditor, EditorContent } from '@tiptap/react'
+import { useProjectStore } from '../../stores/project'
+import { useEditorStore, TabType } from './editor-store'
+import { EditorToolbar } from './EditorToolbar'
+import { editorExtensions } from './extensions'
+import { Save, CheckCircle, AlertCircle, Lock } from 'lucide-react'
+import type { ManuscriptNode } from '../../../electron/project/types'
+
+type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error'
+
+interface SceneEditorProps {
+  nodeId: string
+  nodeType: TabType
+}
+
+/**
+ * Recursively collects all prose content from scenes within a node
+ */
+function collectProse(node: ManuscriptNode): string {
+  if (node.type === 'scene') {
+    return node.prose || ''
+  }
+  
+  // Combine children prose with scene breaks
+  return node.children
+    .map((child) => collectProse(child))
+    .filter(Boolean)
+    .join('\n\n<hr class="scene-break" />\n\n')
+}
+
+/**
+ * Recursively calculates total word count for a node
+ */
+function calculateTotalWordCount(node: ManuscriptNode): number {
+  if (node.type === 'scene') {
+    return node.wordCount || 0
+  }
+  return node.children.reduce((total, child) => total + calculateTotalWordCount(child), 0)
+}
+
+/**
+ * Gets all scene IDs within a node
+ */
+function getSceneIds(node: ManuscriptNode): string[] {
+  if (node.type === 'scene') {
+    return [node.id]
+  }
+  return node.children.flatMap(getSceneIds)
+}
+
+export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
+  const { currentProject, updateManuscriptNode, getManuscriptNode } = useProjectStore()
+  const { markTabDirty } = useEditorStore()
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
+  const [lastSaved, setLastSaved] = useState<Date | null>(null)
+  const [saveTimer, setSaveTimer] = useState<NodeJS.Timeout | null>(null)
+
+  const node = getManuscriptNode(nodeId)
+  const isReadOnly = nodeType !== 'scene'
+
+  // For combined views (chapter/act/book), collect all prose
+  const content = useMemo(() => {
+    if (!node) return ''
+    if (nodeType === 'scene') {
+      return node.prose || ''
+    }
+    // Combined view for chapters, acts, books
+    return collectProse(node)
+  }, [node, nodeType])
+
+  const totalWordCount = useMemo(() => {
+    if (!node) return 0
+    return calculateTotalWordCount(node)
+  }, [node])
+
+  const sceneCount = useMemo(() => {
+    if (!node) return 0
+    return getSceneIds(node).length
+  }, [node])
+
+  const editor = useEditor({
+    extensions: editorExtensions,
+    content,
+    editable: !isReadOnly,
+    editorProps: {
+      attributes: {
+        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${
+          isReadOnly ? 'cursor-default' : ''
+        }`,
+      },
+    },
+    onUpdate: ({ editor }) => {
+      if (isReadOnly) return
+      
+      setSaveStatus('unsaved')
+      markTabDirty(`tab-${nodeId}`, true)
+      
+      // Clear existing timer
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+      }
+
+      // Set new timer for auto-save (500ms debounce)
+      const timer = setTimeout(() => {
+        saveContent(editor.getHTML())
+      }, 500)
+      
+      setSaveTimer(timer)
+    },
+  }, [nodeId, content])
+
+  const saveContent = useCallback(
+    async (htmlContent: string) => {
+      if (!nodeId || !editor || isReadOnly) return
+
+      setSaveStatus('saving')
+      
+      try {
+        // Calculate word count (strip HTML tags)
+        const text = htmlContent.replace(/<[^>]*>/g, ' ').trim()
+        const wordCount = text.split(/\s+/).filter(Boolean).length
+
+        updateManuscriptNode(nodeId, {
+          prose: htmlContent,
+          wordCount,
+        })
+
+        setSaveStatus('saved')
+        setLastSaved(new Date())
+        markTabDirty(`tab-${nodeId}`, false)
+      } catch (error) {
+        console.error('Failed to save:', error)
+        setSaveStatus('error')
+      }
+    },
+    [nodeId, editor, updateManuscriptNode, markTabDirty, isReadOnly]
+  )
+
+  // Update editor content when node changes (for combined views)
+  useEffect(() => {
+    if (editor && content) {
+      const currentContent = editor.getHTML()
+      if (currentContent !== content) {
+        editor.commands.setContent(content)
+        setSaveStatus('saved')
+      }
+    }
+  }, [content, editor])
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+      }
+    }
+  }, [saveTimer])
+
+  if (!currentProject || !node) {
+    return (
+      <div className="h-full flex items-center justify-center p-6 text-gray-500">
+        <p className="text-sm">Content not found</p>
+      </div>
+    )
+  }
+
+  const getStatusIcon = () => {
+    if (isReadOnly) {
+      return <Lock className="w-4 h-4 text-gray-500" />
+    }
+    switch (saveStatus) {
+      case 'saved':
+        return <CheckCircle className="w-4 h-4 text-green-400" />
+      case 'saving':
+        return <Save className="w-4 h-4 text-blue-400 animate-pulse" />
+      case 'unsaved':
+        return <AlertCircle className="w-4 h-4 text-yellow-400" />
+      case 'error':
+        return <AlertCircle className="w-4 h-4 text-red-400" />
+    }
+  }
+
+  const getStatusText = () => {
+    if (isReadOnly) {
+      return 'Read-only (combined view)'
+    }
+    switch (saveStatus) {
+      case 'saved':
+        return lastSaved ? `Saved at ${lastSaved.toLocaleTimeString()}` : 'Saved'
+      case 'saving':
+        return 'Saving...'
+      case 'unsaved':
+        return 'Unsaved changes'
+      case 'error':
+        return 'Failed to save'
+    }
+  }
+
+  const getNodeTypeLabel = () => {
+    switch (nodeType) {
+      case 'scene':
+        return 'Scene'
+      case 'chapter':
+        return `Chapter · ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}`
+      case 'act':
+        return `Act · ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}`
+      case 'book':
+        return `Book · ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}`
+    }
+  }
+
+  const wordCountDisplay = editor?.storage.characterCount?.words?.() || totalWordCount
+  const charCountDisplay = editor?.storage.characterCount?.characters?.() || 0
+
+  return (
+    <div className="h-full flex flex-col bg-gray-900">
+      {/* Header with title and status */}
+      <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-white">{node.title}</h2>
+          <p className="text-xs text-gray-500">{getNodeTypeLabel()}</p>
+        </div>
+        <div className="flex items-center gap-4">
+          {/* Word/Character Count */}
+          <div className="text-sm text-gray-400">
+            <span className="font-medium">{wordCountDisplay.toLocaleString()}</span> words
+            <span className="mx-2">·</span>
+            <span>{charCountDisplay.toLocaleString()}</span> characters
+          </div>
+          {/* Save Status */}
+          <div className="flex items-center gap-2 text-sm text-gray-400">
+            {getStatusIcon()}
+            <span>{getStatusText()}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar - only show for editable scenes */}
+      {!isReadOnly && <EditorToolbar editor={editor} />}
+
+      {/* Read-only banner for combined views */}
+      {isReadOnly && (
+        <div className="px-4 py-2 bg-gray-800 border-b border-gray-700 text-xs text-gray-400 flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5" />
+          <span>Combined view - To edit, open individual scenes from the beat sheet</span>
+        </div>
+      )}
+
+      {/* Editor */}
+      <div className="flex-1 overflow-y-auto">
+        <EditorContent editor={editor} />
+      </div>
+    </div>
+  )
+}

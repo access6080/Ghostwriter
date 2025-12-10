@@ -1,6 +1,7 @@
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
+// @ts-ignore - Typography extension lacks type declarations
 import Typography from '@tiptap/extension-typography'
 
 /**
@@ -10,10 +11,6 @@ export const editorExtensions = [
   StarterKit.configure({
     heading: {
       levels: [1, 2, 3],
-    },
-    history: {
-      depth: 100,
-      newGroupDelay: 500,
     },
   }),
   Placeholder.configure({

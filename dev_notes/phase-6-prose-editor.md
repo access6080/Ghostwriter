@@ -16,6 +16,7 @@ npm install @tiptap/react @tiptap/starter-kit @tiptap/extension-placeholder @tip
 ```
 
 **Packages:**
+
 - `@tiptap/react` - React bindings for Tiptap
 - `@tiptap/starter-kit` - Basic editing extensions (bold, italic, headings, lists, etc.)
 - `@tiptap/extension-placeholder` - Placeholder text support
@@ -39,6 +40,7 @@ src/features/prose-editor/
 **Purpose:** Main prose editor component with autosave and scene management
 
 **Features:**
+
 - Tiptap editor initialization with configured extensions
 - Real-time word and character counting
 - Auto-save with 500ms debounce
@@ -47,16 +49,19 @@ src/features/prose-editor/
 - Empty state displays when no project or no scene selected
 
 **State Management:**
+
 - `saveStatus`: Current save state ('saved' | 'saving' | 'unsaved' | 'error')
 - `lastSaved`: Timestamp of last successful save
 - `saveTimer`: Debounce timer for autosave
 
 **Key Functions:**
+
 - `saveContent()`: Saves HTML content to store, calculates word count
 - `onUpdate`: Triggers on editor changes, starts debounced save
 - Scene change effect: Loads new content when activeSceneId changes
 
 **Data Flow:**
+
 ```
 User types in editor
   ↓
@@ -78,6 +83,7 @@ Status updated to "Saved"
 **Purpose:** Rich text formatting toolbar
 
 **Features:**
+
 - **Text Formatting:** Bold, Italic, Strikethrough, Inline Code
 - **Headings:** H1, H2, H3
 - **Lists:** Bullet lists, Numbered lists, Blockquotes
@@ -86,6 +92,7 @@ Status updated to "Saved"
 - Disabled state for unavailable actions (e.g., undo when no history)
 
 **Keyboard Shortcuts:**
+
 - `Cmd+B` - Bold
 - `Cmd+I` - Italic
 - `Cmd+Z` - Undo
@@ -96,7 +103,9 @@ Status updated to "Saved"
 **Purpose:** Tiptap extensions configuration
 
 **Configured Extensions:**
+
 1. **StarterKit** - Basic editing functionality
+
    - Headings (levels 1-3)
    - History (100 depth, 500ms group delay)
    - Bold, Italic, Strike, Code
@@ -119,6 +128,7 @@ Status updated to "Saved"
 **Purpose:** Prose-focused styling for the editor
 
 **Features:**
+
 - Dark theme with serif font (Georgia) for readability
 - Proper typography with line-height 1.75
 - Styled headings with appropriate sizing and spacing
@@ -130,6 +140,7 @@ Status updated to "Saved"
 - Placeholder text styling
 
 **Typography Settings:**
+
 - Font: Georgia, Times New Roman (serif)
 - Base size: 16px
 - Line height: 1.75
@@ -140,12 +151,13 @@ Status updated to "Saved"
 #### src/App.tsx
 
 **Change:** Updated import path for ProseEditor
+
 ```typescript
 // Before
-import { ProseEditor } from './components/Editor/ProseEditor'
+import { ProseEditor } from "./components/Editor/ProseEditor";
 
 // After
-import { ProseEditor } from './features/prose-editor/ProseEditor'
+import { ProseEditor } from "./features/prose-editor/ProseEditor";
 ```
 
 **Integration:** ProseEditor already placed in center pane of 3-column layout
@@ -153,11 +165,13 @@ import { ProseEditor } from './features/prose-editor/ProseEditor'
 ### 5. Store Integration
 
 **Used Store Methods:**
+
 - `activeSceneId` - Currently selected scene ID
 - `getManuscriptNode(id)` - Retrieve scene data
 - `updateManuscriptNode(id, data)` - Save prose content and word count
 
 **Data Stored:**
+
 - `node.prose` - HTML content from Tiptap
 - `node.wordCount` - Calculated word count (strips HTML tags)
 
@@ -196,21 +210,23 @@ import { ProseEditor } from './features/prose-editor/ProseEditor'
 ### Auto-save Strategy
 
 **Debounce Implementation:**
+
 ```typescript
 onUpdate: ({ editor }) => {
-  setSaveStatus('unsaved')
-  
-  if (saveTimer) clearTimeout(saveTimer)
-  
+  setSaveStatus("unsaved");
+
+  if (saveTimer) clearTimeout(saveTimer);
+
   const timer = setTimeout(() => {
-    saveContent(editor.getHTML())
-  }, 500)
-  
-  setSaveTimer(timer)
-}
+    saveContent(editor.getHTML());
+  }, 500);
+
+  setSaveTimer(timer);
+};
 ```
 
 **Benefits:**
+
 - Prevents excessive saves during rapid typing
 - Saves after user pauses for 500ms
 - Visual feedback shows save status
@@ -219,9 +235,10 @@ onUpdate: ({ editor }) => {
 ### Word Count Calculation
 
 **Method:** Strip HTML tags, split on whitespace, count tokens
+
 ```typescript
-const text = content.replace(/<[^>]*>/g, ' ').trim()
-const wordCount = text.split(/\s+/).filter(Boolean).length
+const text = content.replace(/<[^>]*>/g, " ").trim();
+const wordCount = text.split(/\s+/).filter(Boolean).length;
 ```
 
 **Stored:** Both in editor state (via CharacterCount extension) and in manuscript node
@@ -231,13 +248,14 @@ const wordCount = text.split(/\s+/).filter(Boolean).length
 **Challenge:** Avoid infinite update loops when content changes
 
 **Solution:** Compare current content with scene content before updating
+
 ```typescript
-const currentContent = editor.getHTML()
-const sceneContent = activeScene.prose || ''
+const currentContent = editor.getHTML();
+const sceneContent = activeScene.prose || "";
 
 if (currentContent !== sceneContent) {
-  editor.commands.setContent(sceneContent)
-  setSaveStatus('saved')
+  editor.commands.setContent(sceneContent);
+  setSaveStatus("saved");
 }
 ```
 
@@ -282,12 +300,14 @@ if (currentContent !== sceneContent) {
 ## Integration with Other Phases
 
 **Required:**
+
 - ✅ Phase 1: Type system (ManuscriptNode.prose field)
 - ✅ Phase 2: Project persistence (save/load prose)
 - ✅ Phase 3: UI layout (center pane for editor)
 - ✅ Phase 5: Beat sheet (scene selection via activeSceneId)
 
 **Future Integration:**
+
 - Phase 7: Entity state tracking (show entity states in editor)
 - Phase 8: Vector search (search within prose)
 - Phase 10: AI writing assistance (inline suggestions)
@@ -296,18 +316,22 @@ if (currentContent !== sceneContent) {
 ## Known Limitations
 
 1. **No Collaborative Editing** - Single user only
+
    - Workaround: Manual save before sharing file
    - Future: Add conflict resolution
 
 2. **No Version History** - Can't restore previous versions
+
    - Workaround: Manual backups of .ghost files
    - Future: Add version control integration
 
 3. **No Spell Check** - Relies on browser spell check
+
    - Workaround: Use browser's built-in spell checker
    - Future: Add custom dictionary
 
 4. **No Find/Replace** - Must use browser's Cmd+F
+
    - Workaround: Browser find works on visible content
    - Future: Add custom find/replace dialog
 
@@ -333,29 +357,29 @@ if (currentContent !== sceneContent) {
 ### Unit Tests (Future)
 
 ```typescript
-describe('ProseEditor', () => {
-  it('should autosave after 500ms', async () => {
+describe("ProseEditor", () => {
+  it("should autosave after 500ms", async () => {
     // Test debounced save
-  })
-  
-  it('should load scene content on selection', () => {
+  });
+
+  it("should load scene content on selection", () => {
     // Test scene switching
-  })
-  
-  it('should calculate word count correctly', () => {
+  });
+
+  it("should calculate word count correctly", () => {
     // Test word counting logic
-  })
-})
+  });
+});
 ```
 
 ### E2E Tests (Future)
 
 ```typescript
-describe('Writing Workflow', () => {
-  it('should write and save a scene', () => {
+describe("Writing Workflow", () => {
+  it("should write and save a scene", () => {
     // Full workflow test
-  })
-})
+  });
+});
 ```
 
 ## Future Enhancements
@@ -422,6 +446,7 @@ feat: phase 6 - prose editor with Tiptap and autosave
 ## Files Changed
 
 **Created:**
+
 - `src/features/prose-editor/ProseEditor.tsx` (196 lines)
 - `src/features/prose-editor/EditorToolbar.tsx` (153 lines)
 - `src/features/prose-editor/extensions.ts` (24 lines)
@@ -429,6 +454,7 @@ feat: phase 6 - prose editor with Tiptap and autosave
 - `dev_notes/phase-6-prose-editor.md` (this file)
 
 **Modified:**
+
 - `src/App.tsx` (1 line - import path)
 - `package.json` (5 new dependencies)
 

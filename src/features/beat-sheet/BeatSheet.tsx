@@ -19,6 +19,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useProjectStore } from '../../stores/project'
+import { useEditorStore, TabType } from '../prose-editor/editor-store'
 import { AddNodeDialog } from './AddNodeDialog'
 import type { ManuscriptNode, NodeType } from '../../../electron/project/types'
 
@@ -94,6 +95,7 @@ function TreeNode({
   onDelete,
   activeSceneId,
   onSelectScene,
+  onOpenCombinedView,
   dragOverNodeId,
 }: {
   node: ManuscriptNode
@@ -103,6 +105,7 @@ function TreeNode({
   onDelete: (id: string) => void
   activeSceneId: string | null
   onSelectScene: (id: string) => void
+  onOpenCombinedView: (id: string, type: TabType) => void
   dragOverNodeId: string | null
 }) {
   const {
@@ -176,8 +179,18 @@ function TreeNode({
 
         {/* Node Title */}
         <button
-          onClick={() => isScene && onSelectScene(node.id)}
+          onClick={() => {
+            if (node.type === 'scene') {
+              onSelectScene(node.id)
+            }
+          }}
+          onDoubleClick={() => {
+            if (node.type !== 'scene') {
+              onOpenCombinedView(node.id, node.type as TabType)
+            }
+          }}
           className="flex-1 text-left text-sm text-white hover:text-blue-300 transition-colors truncate"
+          title={node.type === 'scene' ? 'Click to edit' : 'Double-click to view combined content'}
         >
           {node.title}
         </button>
@@ -227,6 +240,7 @@ function TreeNode({
               onDelete={onDelete}
               activeSceneId={activeSceneId}
               onSelectScene={onSelectScene}
+              onOpenCombinedView={onOpenCombinedView}
               dragOverNodeId={dragOverNodeId}
             />
           ))}
@@ -247,7 +261,10 @@ export function BeatSheet() {
     addManuscriptNode,
     deleteManuscriptNode,
     moveManuscriptNode,
+    getManuscriptNode,
   } = useProjectStore()
+
+  const { openTab } = useEditorStore()
 
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(
     new Set(currentProject?.manuscript.map((n) => n.id) || [])
@@ -292,7 +309,18 @@ export function BeatSheet() {
   }
 
   const handleSelectScene = (id: string) => {
-    setActiveScene(id)
+    const node = getManuscriptNode(id)
+    if (node && node.type === 'scene') {
+      setActiveScene(id)
+      openTab(id, 'scene', node.title)
+    }
+  }
+
+  const handleOpenCombinedView = (id: string, type: TabType) => {
+    const node = getManuscriptNode(id)
+    if (node) {
+      openTab(id, type, node.title)
+    }
   }
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -423,6 +451,7 @@ export function BeatSheet() {
                     onDelete={handleDeleteNode}
                     activeSceneId={activeSceneId}
                     onSelectScene={handleSelectScene}
+                    onOpenCombinedView={handleOpenCombinedView}
                     dragOverNodeId={dragOverNodeId}
                   />
                 ))}
