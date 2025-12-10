@@ -12,6 +12,7 @@ Phase 8 adds semantic search capabilities to Chime's codex system using LanceDB 
 ### Technology Stack
 
 1. **LanceDB (@lancedb/lancedb)**
+
    - Native vector database with Apache Arrow backend
    - Embedded database (no server required)
    - Fast approximate nearest neighbor (ANN) search
@@ -65,17 +66,20 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 **Purpose:** Generate vector embeddings locally using Transformers.js
 
 **Key Functions:**
+
 - `initEmbeddings()` - Loads the embedding model (lazy initialization)
 - `generateEmbedding(text)` - Single text → 384-dim vector
 - `generateEmbeddingsBatch(texts[])` - Batch processing for efficiency
 
 **Technical Details:**
+
 - Uses `AutoTokenizer` and `AutoModel` from Transformers.js
 - Applies mean pooling over token embeddings
 - L2 normalization for cosine similarity search
 - Quantized model reduces memory footprint
 
 **Performance:**
+
 - Model loads in ~1-2s on first use
 - Single embedding: ~50-100ms
 - Batch processing: ~200ms for 10 entries
@@ -85,6 +89,7 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 **Purpose:** LanceDB operations for indexing and searching
 
 **Schema (VectorRecord):**
+
 ```typescript
 {
   id: string           // UUID
@@ -99,6 +104,7 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 ```
 
 **Key Functions:**
+
 - `initVectorDb(projectId)` - Initialize per-project DB
 - `indexEntry(entry)` - Add/update single entity
 - `indexEntries(entries[])` - Batch indexing
@@ -108,6 +114,7 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 - `getIndexStats()` - Count by type
 
 **Search Algorithm:**
+
 1. Generate query embedding
 2. LanceDB ANN search (cosine similarity)
 3. Optional type filtering
@@ -116,6 +123,7 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 ### 3. Integration Points
 
 **IPC Handlers (electron/main.ts):**
+
 - `ai:search-lore` - Search codex entries
 - `ai:index-codex` - Manual indexing trigger
 - `ai:rebuild-index` - Full reindex
@@ -123,6 +131,7 @@ Each project gets its own isolated vector database, preventing cross-contaminati
 - `ai:delete-entry` - Remove entry
 
 **Preload API (electron/preload.ts):**
+
 ```typescript
 window.ghostwriter.ai = {
   searchLore(projectId, query, limit?, type?)
@@ -134,6 +143,7 @@ window.ghostwriter.ai = {
 ```
 
 **Auto-Indexing (src/stores/project.ts):**
+
 - Triggered on `saveProject()` success
 - Background indexing (non-blocking)
 - Indexes all entities in `project.codex.entities`
@@ -146,17 +156,21 @@ window.ghostwriter.ai = {
 **Location:** `src/features/codex/LoreSearch.tsx`
 
 **Features:**
+
 1. **Search Input**
+
    - 300ms debounce for responsive UX
    - Live results as user types
    - Clear button when query active
 
 2. **Type Filters**
+
    - "All" + dynamic type buttons
    - Shows count per type
    - Filters results by entity type
 
 3. **Results Display**
+
    - Entity name + type badge
    - Aliases (if present)
    - Description preview (2 lines)
@@ -169,6 +183,7 @@ window.ghostwriter.ai = {
    - Manual "Rebuild Index" button
 
 **Integration:**
+
 - Added as new tab in `CodexPanel.tsx`
 - Tab order: Codex | Search | Timeline | State
 - Uses purple theme (matching AI/search semantics)
@@ -204,44 +219,53 @@ window.ghostwriter.ai = {
 ## Performance Characteristics
 
 ### Indexing Speed
+
 - Single entry: ~100ms (embedding generation)
 - 100 entries: ~10s (batch processing)
 - 1000 entries: ~100s (theoretical, needs optimization)
 
 ### Search Speed
+
 - Query embedding: ~50-100ms
 - LanceDB search: ~10-50ms (depends on corpus size)
 - Total latency: 100-200ms (excellent UX)
 
 ### Memory Usage
+
 - Model: ~50MB (loaded once, shared)
 - Per-project DB: ~1-10MB (depends on entries)
 - No impact on renderer process (all in main)
 
 ### Storage
+
 - Model cache: ~/.cache/transformers.js (~23MB)
 - Per-project DB: userData/vectors/{projectId}/ (~1-10MB)
 
 ## Edge Cases & Error Handling
 
 ### Empty Query
+
 - Results cleared immediately
 - Shows placeholder with instructions
 
 ### No Results
+
 - Shows "No results found for '{query}'"
 - User can try different query or rebuild index
 
 ### Model Loading Failure
+
 - Error logged to console
 - User sees error message in UI
 - Fallback: disable search until restart
 
 ### Index Corruption
+
 - Rebuild Index button available
 - Manual recovery via deletion of vectors/{projectId}/
 
 ### Project Without Codex
+
 - Index empty but functional
 - No errors shown
 - Search returns empty results
@@ -249,21 +273,25 @@ window.ghostwriter.ai = {
 ## Future Enhancements (Phase 10+)
 
 1. **AI-Assisted State Management** (planned)
+
    - Use vector search to auto-suggest entity states
    - "Find entities mentioned in scene description"
    - Semantic matching for state inheritance
 
 2. **Context-Aware Search**
+
    - Filter by active chapter/arc
    - "Related entities" suggestions
    - Timeline-aware results (show entity state at specific point)
 
 3. **Performance Optimizations**
+
    - Incremental indexing (only changed entries)
    - Background reindexing on idle
    - Embeddings cache for unchanged descriptions
 
 4. **Advanced Queries**
+
    - Boolean operators ("sword AND magic NOT cursed")
    - Semantic filters ("find all evil characters")
    - Multi-vector search (name + description)
@@ -291,10 +319,12 @@ window.ghostwriter.ai = {
 ### Known Limitations
 
 1. **First Search Delay:** 1-2s on first search (model loading)
+
    - Acceptable tradeoff for no API costs
    - Could pre-load model on app start if desired
 
 2. **Large Codex Performance:** 1000+ entries may slow indexing
+
    - Current bottleneck: sequential embedding generation
    - Future: batch processing + parallel workers
 
@@ -319,6 +349,7 @@ window.ghostwriter.ai = {
 ```
 
 **License Compatibility:**
+
 - LanceDB: Apache 2.0 ✅
 - Transformers.js: Apache 2.0 ✅
 - Model (all-MiniLM-L6-v2): Apache 2.0 ✅
@@ -326,21 +357,25 @@ window.ghostwriter.ai = {
 ## Troubleshooting
 
 ### "Model not found" error
+
 - Check internet on first run (model downloads)
 - Verify ~/.cache/transformers.js/ exists
 - Clear cache and retry
 
 ### Search returns no results
+
 - Check index stats (total entries > 0)
 - Try rebuilding index
 - Verify codex has entities
 
 ### Slow indexing
+
 - Normal for large codex (100+ entries)
 - Background process won't block UI
 - Consider incremental indexing (future)
 
 ### IPC errors
+
 - Check electron/main.ts handlers defined
 - Verify preload.ts exposes window.ghostwriter.ai
 - Restart app to reload main process

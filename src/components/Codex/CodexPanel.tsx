@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useProjectStore } from '../../stores/project'
-import { BookMarked, Clock, Sparkles, Search } from 'lucide-react'
+import { BookMarked, Sparkles } from 'lucide-react'
 import { CodexList } from '../../features/codex/CodexList'
 import { LoreSearch } from '../../features/codex/LoreSearch'
 import { StateTimeline, SceneStatePanel } from '../../features/temporal-state'
 
-type PanelTab = 'codex' | 'timeline' | 'scene-state' | 'search'
+type PanelTab = 'codex' | 'state'
+type StateSubTab = 'timeline' | 'scene'
 
 export function CodexPanel() {
   const { currentProject, activeSceneId } = useProjectStore()
   const [activeTab, setActiveTab] = useState<PanelTab>('codex')
+  const [stateSubTab, setStateSubTab] = useState<StateSubTab>('timeline')
+  const [searchExpanded, setSearchExpanded] = useState(false)
 
   if (!currentProject) {
     return (
@@ -25,76 +28,105 @@ export function CodexPanel() {
 
   return (
     <div className="h-full flex flex-col bg-gray-900">
-      {/* Tab Bar */}
+      {/* Main Tab Bar */}
       <div className="flex border-b border-gray-800">
         <button
           onClick={() => setActiveTab('codex')}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
             activeTab === 'codex'
               ? 'text-white border-b-2 border-blue-500 bg-gray-800/50'
               : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
           }`}
         >
-          <BookMarked className="w-3.5 h-3.5" />
+          <BookMarked className="w-4 h-4" />
           Codex
         </button>
         <button
-          onClick={() => setActiveTab('search')}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
-            activeTab === 'search'
+          onClick={() => setActiveTab('state')}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+            activeTab === 'state'
               ? 'text-white border-b-2 border-purple-500 bg-gray-800/50'
               : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
           }`}
         >
-          <Search className="w-3.5 h-3.5" />
-          Search
-        </button>
-        <button
-          onClick={() => setActiveTab('timeline')}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
-            activeTab === 'timeline'
-              ? 'text-white border-b-2 border-blue-500 bg-gray-800/50'
-              : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          Timeline
-        </button>
-        <button
-          onClick={() => setActiveTab('scene-state')}
-          disabled={!activeSceneId}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
-            activeTab === 'scene-state'
-              ? 'text-white border-b-2 border-purple-500 bg-gray-800/50'
-              : activeSceneId
-              ? 'text-gray-400 hover:text-white hover:bg-gray-800/30'
-              : 'text-gray-600 cursor-not-allowed'
-          }`}
-          title={!activeSceneId ? 'Select a scene to view its state' : undefined}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-4 h-4" />
           State
         </button>
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-hidden">
-        {activeTab === 'codex' && <CodexList />}
-        {activeTab === 'search' && <LoreSearch />}
-        {activeTab === 'timeline' && <StateTimeline />}
-        {activeTab === 'scene-state' && activeSceneId && (
-          <SceneStatePanel sceneId={activeSceneId} />
-        )}
-        {activeTab === 'scene-state' && !activeSceneId && (
-          <div className="h-full flex items-center justify-center p-6">
-            <div className="text-center text-gray-500">
-              <Sparkles className="w-10 h-10 mx-auto mb-3 opacity-50" />
-              <p className="text-sm">No scene selected</p>
-              <p className="text-xs mt-1">
-                Click a scene in the beat sheet to view its entity states
-              </p>
+      <div className="flex-1 overflow-hidden flex flex-col">
+        {activeTab === 'codex' && (
+          <>
+            {/* Collapsible Search */}
+            <div className="border-b border-gray-800">
+              <button
+                onClick={() => setSearchExpanded(!searchExpanded)}
+                className="w-full px-4 py-2 flex items-center justify-between text-xs text-gray-400 hover:text-white hover:bg-gray-800/30 transition-colors"
+              >
+                <span>Search Lore</span>
+                <span className={`transition-transform ${searchExpanded ? 'rotate-180' : ''}`}>▼</span>
+              </button>
+              {searchExpanded && (
+                <div className="max-h-80 overflow-hidden">
+                  <LoreSearch />
+                </div>
+              )}
             </div>
-          </div>
+            <div className="flex-1 overflow-hidden">
+              <CodexList />
+            </div>
+          </>
+        )}
+        {activeTab === 'state' && (
+          <>
+            {/* State Sub-tabs */}
+            <div className="flex border-b border-gray-800 bg-gray-850">
+              <button
+                onClick={() => setStateSubTab('timeline')}
+                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                  stateSubTab === 'timeline'
+                    ? 'text-white bg-gray-800/50 border-b-2 border-purple-400'
+                    : 'text-gray-500 hover:text-gray-300'
+                }`}
+              >
+                Timeline
+              </button>
+              <button
+                onClick={() => {
+                  if (activeSceneId) setStateSubTab('scene')
+                }}
+                disabled={!activeSceneId}
+                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                  stateSubTab === 'scene'
+                    ? 'text-white bg-gray-800/50 border-b-2 border-purple-400'
+                    : activeSceneId
+                    ? 'text-gray-500 hover:text-gray-300'
+                    : 'text-gray-700 cursor-not-allowed'
+                }`}
+                title={!activeSceneId ? 'Select a scene to view its state' : undefined}
+              >
+                Scene State
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden">
+              {stateSubTab === 'timeline' && <StateTimeline />}
+              {stateSubTab === 'scene' && activeSceneId && (
+                <SceneStatePanel sceneId={activeSceneId} />
+              )}
+              {stateSubTab === 'scene' && !activeSceneId && (
+                <div className="h-full flex items-center justify-center p-6">
+                  <div className="text-center text-gray-500">
+                    <Sparkles className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                    <p className="text-sm">No scene selected</p>
+                    <p className="text-xs mt-1">
+                      Click a scene in the beat sheet to view its entity states
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>
