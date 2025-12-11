@@ -25,12 +25,12 @@ export function CustomTitleBar({ onOpenSettings }: { onOpenSettings: () => void 
   }
 
   const handleClose = () => {
-    ;(window.ghostwriter as any)?.window.close()
+    (window.ghostwriter as any)?.window.close()
   }
 
   return (
     <div
-      className="flex items-center h-10 px-3 bg-obsidian-950/80 backdrop-blur-md border-b border-obsidian-900/50"
+      className="flex items-center h-10 px-3 bg-obsidian-950/80 backdrop-blur-md"
       style={{ WebkitAppRegion: 'drag' } as any}
     >
       {/* Settings Button - Left on Windows, Right on macOS */}

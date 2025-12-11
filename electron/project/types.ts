@@ -97,6 +97,10 @@ export const ManuscriptNodeSchema: z.ZodType<ManuscriptNode> = z.lazy(() =>
     contextRefs: z.array(z.string().uuid()).default([]), // Auto-detected entity IDs
     wordCount: z.number().int().nonnegative().default(0),
     
+    // AI generation guidance fields
+    description: z.string().optional(), // Scene/Chapter/Act description for AI generation
+    metadata: z.record(z.string(), z.string()).optional(), // Book-level metadata (style guide, summary, etc.)
+    
     // Hierarchical structure
     children: z.array(ManuscriptNodeSchema).default([]),
     
@@ -118,6 +122,8 @@ export interface ManuscriptNode {
   prose?: string
   contextRefs?: string[]
   wordCount?: number
+  description?: string // AI generation guidance for scenes/chapters/acts
+  metadata?: Record<string, string> // Book-level metadata (style guide, etc.)
   children: ManuscriptNode[]
   createdAt: string
   updatedAt: string

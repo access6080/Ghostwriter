@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { Search, Plus, Trash2, Edit2 } from 'lucide-react'
 import { useProjectStore } from '../../stores/project'
+import { useDialogStore } from '../../stores/dialog'
 import type { EntityType, CodexEntry } from '../../../electron/project/types'
-import { CodexForm } from './CodexForm'
 
 export function CodexList() {
   const { currentProject, deleteCodexEntry } = useProjectStore()
+  const { openAddEntityDialog, openEditEntityDialog } = useDialogStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [filterType, setFilterType] = useState<EntityType | 'all'>('all')
-  const [showForm, setShowForm] = useState(false)
-  const [editingEntry, setEditingEntry] = useState<CodexEntry | null>(null)
 
   if (!currentProject) {
     return (
@@ -34,13 +33,7 @@ export function CodexList() {
   }
 
   const handleEdit = (entry: CodexEntry) => {
-    setEditingEntry(entry)
-    setShowForm(true)
-  }
-
-  const handleCloseForm = () => {
-    setShowForm(false)
-    setEditingEntry(null)
+    openEditEntityDialog(entry)
   }
 
   return (
@@ -78,10 +71,7 @@ export function CodexList() {
 
         {/* Add Button */}
         <button
-          onClick={() => {
-            setEditingEntry(null)
-            setShowForm(true)
-          }}
+          onClick={openAddEntityDialog}
           className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gold/20 hover:bg-gold/30 border border-gold/40 rounded text-gold font-medium transition-all hover-glow"
         >
           <Plus className="w-4 h-4" />
@@ -136,14 +126,6 @@ export function CodexList() {
           </div>
         )}
       </div>
-
-      {/* Form Dialog */}
-      {showForm && (
-        <CodexForm
-          entry={editingEntry}
-          onClose={handleCloseForm}
-        />
-      )}
     </div>
   )
 }

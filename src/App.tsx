@@ -1,4 +1,5 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
+import { useDialogStore } from './stores/dialog'
 import { useEffect, useState } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
 import { ProseEditor } from './features/prose-editor/ProseEditor'
@@ -8,6 +9,9 @@ import { WelcomeScreen } from './components/Welcome/WelcomeScreen'
 import { CustomTitleBar } from './components/TitleBar/CustomTitleBar'
 import { SettingsPanel } from './features/settings/SettingsPanel'
 import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
+import { AddNodeDialog } from './features/beat-sheet/AddNodeDialog'
+import { CodexForm } from './features/codex/CodexForm'
+import type { NodeType } from '../electron/project/types'
 
 function App() {
   const {
@@ -20,7 +24,15 @@ function App() {
     closeProject,
     addCodexEntry,
     addManuscriptNode,
+    getManuscriptNode,
   } = useProjectStore()
+
+  const {
+    activeDialog,
+    addNodeState,
+    entityState,
+    closeDialog,
+  } = useDialogStore()
 
   const [showSettings, setShowSettings] = useState(false)
   const [showQuickActions, setShowQuickActions] = useState(false)
@@ -233,6 +245,34 @@ function App() {
             setShowSettings(true)
           }}
           onAddEntity={handleAddEntityFromQuickActions}
+        />
+      )}
+
+      {/* Global Dialogs */}
+      {activeDialog === 'addNode' && addNodeState && (
+        <AddNodeDialog
+          parentId={addNodeState.parentId}
+          suggestedType={addNodeState.suggestedType}
+          siblingCount={addNodeState.siblingCount || (() => {
+            // Count existing siblings of the same type
+            if (addNodeState.parentId === null) {
+              return currentProject?.manuscript.filter(n => n.type === (addNodeState.suggestedType || 'book')).length || 0
+            }
+            const parent = getManuscriptNode(addNodeState.parentId)
+            return parent?.children.filter(n => n.type === addNodeState.suggestedType).length || 0
+          })()}
+          onAdd={(type: string, title: string, description?: string, metadata?: Record<string, string>) => {
+            addManuscriptNode(addNodeState.parentId, type as NodeType, title, description, metadata)
+            closeDialog()
+          }}
+          onClose={closeDialog}
+        />
+      )}
+
+      {(activeDialog === 'addEntity' || activeDialog === 'editEntity') && entityState && (
+        <CodexForm
+          entry={entityState.entry}
+          onClose={closeDialog}
         />
       )}
     </div>

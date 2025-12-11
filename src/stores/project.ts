@@ -47,6 +47,8 @@ interface ProjectState {
     parentId: string | null,
     type: NodeType,
     title: string,
+    description?: string,
+    metadata?: Record<string, string>,
     insertIndex?: number
   ) => string
   updateManuscriptNode: (id: string, data: Partial<ManuscriptNode>) => void
@@ -253,7 +255,7 @@ export const useProjectStore = create<ProjectState>()(
     // MANUSCRIPT
     // =============================================================================
 
-    addManuscriptNode: (parentId, type, title, insertIndex) => {
+    addManuscriptNode: (parentId, type, title, description, metadata, insertIndex) => {
       const id = uuidv4()
       const now = new Date().toISOString()
       
@@ -266,6 +268,8 @@ export const useProjectStore = create<ProjectState>()(
         updatedAt: now,
         wordCount: 0,
         contextRefs: [],
+        ...(description && { description }),
+        ...(metadata && { metadata }),
       }
 
       set((state) => {

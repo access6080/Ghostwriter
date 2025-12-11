@@ -20,8 +20,8 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useProjectStore } from '../../stores/project'
+import { useDialogStore } from '../../stores/dialog'
 import { useEditorStore, TabType } from '../prose-editor/editor-store'
-import { AddNodeDialog } from './AddNodeDialog'
 import type { ManuscriptNode, NodeType } from '../../../electron/project/types'
 
 /**
@@ -275,14 +275,11 @@ export function BeatSheet() {
   } = useProjectStore()
 
   const { openTab } = useEditorStore()
+  const { openAddNodeDialog } = useDialogStore()
 
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(
     new Set(currentProject?.manuscript.map((n) => n.id) || [])
   )
-  const [showAddDialog, setShowAddDialog] = useState(false)
-  const [addDialogParent, setAddDialogParent] = useState<{ id: string | null; type?: NodeType }>({
-    id: null,
-  })
   const [dragOverNodeId, setDragOverNodeId] = useState<string | null>(null)
 
   // Collect all node IDs for DndContext
@@ -308,8 +305,16 @@ export function BeatSheet() {
   }
 
   const handleAddNode = (parentId: string | null, type: NodeType) => {
-    setAddDialogParent({ id: parentId, type })
-    setShowAddDialog(true)
+    // Count existing siblings of the same type
+    let siblingCount = 0
+    if (parentId === null) {
+      siblingCount = currentProject?.manuscript.filter(n => n.type === type).length || 0
+    } else {
+      const parent = getManuscriptNode(parentId)
+      siblingCount = parent?.children.filter(n => n.type === type).length || 0
+    }
+    
+    openAddNodeDialog(parentId, type, siblingCount)
   }
 
   const handleDeleteNode = (id: string) => {
@@ -470,27 +475,6 @@ export function BeatSheet() {
           </DndContext>
         )}
       </div>
-
-      {/* Add Node Dialog */}
-      {showAddDialog && (
-        <AddNodeDialog
-          parentId={addDialogParent.id}
-          suggestedType={addDialogParent.type}
-          siblingCount={(() => {
-            // Count existing siblings of the same type
-            if (addDialogParent.id === null) {
-              return currentProject?.manuscript.filter(n => n.type === (addDialogParent.type || 'book')).length || 0
-            }
-            const parent = getManuscriptNode(addDialogParent.id)
-            return parent?.children.filter(n => n.type === addDialogParent.type).length || 0
-          })()}
-          onAdd={(type: NodeType, title: string) => {
-            addManuscriptNode(addDialogParent.id, type, title)
-            setShowAddDialog(false)
-          }}
-          onClose={() => setShowAddDialog(false)}
-        />
-      )}
     </div>
   )
 }
