@@ -72,6 +72,31 @@ declare global {
         getModels(provider: string): Promise<any>
         complete(options: any): Promise<any>
         resetUsage(): Promise<any>
+        getContextPreview(options: {
+          projectId: string
+          sceneId: string
+          beat?: string
+        }): Promise<{
+          success: boolean
+          context?: any
+          formattedPrompt?: string
+          error?: string
+        }>
+        generateProse(options: {
+          projectId: string
+          sceneId: string
+          beat?: string
+          userPrompt?: string
+          temperature?: number
+          maxTokens?: number
+        }): Promise<any>
+        cancelGeneration(sceneId: string): Promise<any>
+        analyzeStateChanges(options: {
+          projectId: string
+          sceneId: string
+          prose: string
+        }): Promise<any>
+        onGenerationProgress(callback: (progress: any) => void): () => void
       }
       window: {
         minimize(): Promise<void>

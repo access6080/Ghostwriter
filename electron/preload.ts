@@ -99,6 +99,12 @@ contextBridge.exposeInMainWorld('ghostwriter', {
       ipcRenderer.invoke('ai:generate-prose', options),
     cancelGeneration: (sceneId: string) =>
       ipcRenderer.invoke('ai:cancel-generation', { sceneId }),
+    getContextPreview: (options: {
+      projectId: string
+      sceneId: string
+      beat?: string
+    }) =>
+      ipcRenderer.invoke('ai:get-context-preview', options),
     analyzeStateChanges: (options: {
       projectId: string
       sceneId: string

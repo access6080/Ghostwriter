@@ -3,7 +3,7 @@
  * Performance: Runs async in main process, does not block renderer
  */
 
-import type { GhostFile, ManuscriptNode, CodexEntry, StateOverride } from '../project/types.js'
+import type { GhostFile, ManuscriptNode, CodexEntry } from '../project/types.js'
 
 export interface SceneContext {
   sceneId: string
@@ -12,7 +12,7 @@ export interface SceneContext {
   beat?: string
   
   // Entity states at this scene
-  entityStates: Record<string, any>
+  entityStates: Record<string, unknown>
   
   // Relevant lore from vector search
   relevantLore: Array<{
@@ -93,27 +93,27 @@ function getPreviousScenes(nodes: ManuscriptNode[], targetSceneId: string): Manu
 function calculateEntityStates(
   project: GhostFile,
   sceneId: string
-): Record<string, any> {
-  const states: Record<string, any> = {}
+): Record<string, unknown> {
+  const states: Record<string, unknown> = {}
   
-  // Get all codex entries
-  for (const entry of project.codex) {
-    states[entry.id] = { ...entry.state }
+  // Get all codex entries and initialize with default states
+  for (const [entityId, entry] of Object.entries(project.codex)) {
+    states[entityId] = entry.defaultState ? { ...entry.defaultState } : {}
   }
   
-  // Apply state overrides up to this scene
-  if (project.timeline) {
-    for (const override of project.timeline) {
-      if (override.sceneId === sceneId) {
-        break // Stop at target scene
-      }
-      
-      // Apply this override's state changes
-      for (const [entityId, stateChanges] of Object.entries(override.state)) {
+  // Get all scenes in order up to this scene
+  const previousSceneNodes = getPreviousScenes(project.manuscript, sceneId)
+  
+  // Apply timeline state changes in chronological order
+  for (const scene of previousSceneNodes) {
+    const entityOverrides = project.timeline[scene.id]
+    if (entityOverrides) {
+      // Apply this scene's state changes
+      for (const [entityId, stateChanges] of Object.entries(entityOverrides)) {
         if (states[entityId]) {
           states[entityId] = {
-            ...states[entityId],
-            ...stateChanges,
+            ...(states[entityId] as Record<string, unknown>),
+            ...(stateChanges as Record<string, unknown>),
           }
         }
       }
@@ -137,9 +137,9 @@ function getHierarchicalContext(
     }
     
     const newContext = { ...context }
-    if (node.type === 'book') newContext.book = node.name
-    if (node.type === 'act') newContext.act = node.name
-    if (node.type === 'chapter') newContext.chapter = node.name
+    if (node.type === 'book') newContext.book = node.title
+    if (node.type === 'act') newContext.act = node.title
+    if (node.type === 'chapter') newContext.chapter = node.title
     
     if (node.children.length > 0) {
       const found = getHierarchicalContext(node.children, sceneId, newContext)
@@ -177,9 +177,9 @@ export async function buildSceneContext(
   const previousSceneNodes = getPreviousScenes(project.manuscript, sceneId)
   const recentScenes = previousSceneNodes.slice(-maxPreviousScenes)
   
-  const previousScenes = recentScenes.map((scene, index) => ({
+  const previousScenes = recentScenes.map((scene) => ({
     id: scene.id,
-    name: scene.name,
+    name: scene.title,
     prose: scene.prose || '',
     wordCount: scene.wordCount || 0,
   }))
@@ -197,7 +197,7 @@ export async function buildSceneContext(
   
   return {
     sceneId,
-    sceneName: sceneNode.name,
+    sceneName: sceneNode.title,
     sceneOrder,
     beat: beat || sceneNode.beat,
     entityStates,
@@ -239,7 +239,7 @@ export function formatContextAsPrompt(context: SceneContext): string {
   // Relevant lore
   if (context.relevantLore.length > 0) {
     prompt += `Relevant Lore:\n`
-    for (const { entity, relevance } of context.relevantLore) {
+    for (const { entity } of context.relevantLore) {
       prompt += `- ${entity.name} (${entity.type}): ${entity.description}\n`
     }
     prompt += `\n`

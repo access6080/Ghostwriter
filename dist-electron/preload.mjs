@@ -59,6 +59,7 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     // AI Generation (Phase 10)
     generateProse: (options) => electron.ipcRenderer.invoke("ai:generate-prose", options),
     cancelGeneration: (sceneId) => electron.ipcRenderer.invoke("ai:cancel-generation", { sceneId }),
+    getContextPreview: (options) => electron.ipcRenderer.invoke("ai:get-context-preview", options),
     analyzeStateChanges: (options) => electron.ipcRenderer.invoke("ai:analyze-state-changes", options),
     // Listen for generation progress
     onGenerationProgress: (callback) => {

@@ -760,7 +760,7 @@ ipcMain.handle('ai:generate-prose', async (event, options: {
 }) => {
   try {
     // Get current project
-    const currentProject = await loadProject(currentFilePath || '')
+    const currentProject = await load_project(options.projectId)
     if (!currentProject) {
       return { success: false, error: 'No project loaded' }
     }
@@ -834,6 +834,57 @@ ipcMain.handle('ai:cancel-generation', async (_, { sceneId }: { sceneId: string 
 })
 
 /**
+ * Get context preview for AI generation
+ * Returns the context that would be sent to the AI without actually generating
+ */
+ipcMain.handle('ai:get-context-preview', async (_, options: {
+  projectId: string
+  sceneId: string
+  beat?: string
+}) => {
+  try {
+    // Get current project
+    const currentProject = await load_project(options.projectId)
+    if (!currentProject) {
+      return { success: false, error: 'No project loaded' }
+    }
+    
+    // Get vector search function
+    const vectorSearch = async (query: string, limit: number) => {
+      const vectorDb = await getVectorDbInstance()
+      return await vectorDb.search(options.projectId, query, limit)
+    }
+    
+    // Import context builder
+    const { buildSceneContext, formatContextAsPrompt } = await import('./ai/context-builder.js')
+    
+    // Build context (same as generation workflow)
+    const sceneContext = await buildSceneContext(
+      currentProject,
+      {
+        sceneId: options.sceneId,
+        beat: options.beat,
+        maxPreviousScenes: 3,
+      }
+    )
+    
+    if (!sceneContext) {
+      return { success: false, error: 'Failed to build scene context' }
+    }
+    
+    // Return structured context + formatted prompt
+    return {
+      success: true,
+      context: sceneContext,
+      formattedPrompt: formatContextAsPrompt(sceneContext),
+    }
+  } catch (error) {
+    log.error('Failed to get context preview:', error)
+    return { success: false, error: (error as Error).message }
+  }
+})
+
+/**
  * Analyze prose for state changes
  * 
  * Performance: Runs as separate call after generation
@@ -846,7 +897,7 @@ ipcMain.handle('ai:analyze-state-changes', async (_, options: {
 }) => {
   try {
     // Get current project
-    const currentProject = await loadProject(currentFilePath || '')
+    const currentProject = await load_project(options.projectId)
     if (!currentProject) {
       return { success: false, error: 'No project loaded' }
     }

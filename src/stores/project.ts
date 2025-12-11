@@ -85,8 +85,11 @@ export const useProjectStore = create<ProjectState>()(
       try {
         const result = await window.ghostwriter.project.create(title, author)
         if (result.success && result.data) {
+          // Deep clone to ensure clean object for Immer
+          const projectData = JSON.parse(JSON.stringify(result.data))
+          
           set((state) => {
-            state.currentProject = result.data!
+            state.currentProject = projectData
             state.filePath = null
             state.isDirty = true
             state.lastSaved = null
@@ -151,7 +154,7 @@ export const useProjectStore = create<ProjectState>()(
 
           // Background: Index codex entries for vector search
           if (targetPath && currentProject.codex) {
-            const entries = Object.values(currentProject.codex.entities).flat()
+            const entries = Object.values(currentProject.codex)
             window.ghostwriter.ai.indexCodex(targetPath, entries).catch((err) => {
               console.error('Failed to index codex entries:', err)
             })

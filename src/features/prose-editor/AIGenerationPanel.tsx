@@ -1,13 +1,15 @@
 /**
  * AI Generation Panel
  * 
- * UI for generating prose with AI assistance
- * Integrated into the Scene Editor
+ * Redesigned UI for generating prose with AI assistance
+ * Features: Tab-based interface, context preview, sleek Obsidian & Gold design
  */
 
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sparkles, X, AlertCircle, CheckCircle, Loader2, StopCircle, RefreshCw } from 'lucide-react'
+import { Sparkles, X, AlertCircle, CheckCircle, Loader2, StopCircle, RefreshCw, Settings, FileText, Wand2 } from 'lucide-react'
+import { ContextBuilder } from './ContextBuilder'
+import { useProjectStore } from '../../stores/project'
 
 interface AIGenerationPanelProps {
   sceneId: string
@@ -22,9 +24,15 @@ interface GenerationProgress {
   chunk?: string
   totalTokens?: number
   error?: string
+  sceneId?: string
 }
 
+type TabType = 'settings' | 'context' | 'output'
+
 export function AIGenerationPanel({ sceneId, sceneBeat, onInsertProse, onClose }: AIGenerationPanelProps) {
+  const { filePath } = useProjectStore()
+  const projectId = filePath || ''
+  const [activeTab, setActiveTab] = useState<TabType>('settings')
   const [isGenerating, setIsGenerating] = useState(false)
   const [progress, setProgress] = useState<GenerationProgress | null>(null)
   const [generatedText, setGeneratedText] = useState('')
@@ -36,10 +44,13 @@ export function AIGenerationPanel({ sceneId, sceneBeat, onInsertProse, onClose }
   // Listen for generation progress
   useEffect(() => {
     const unsubscribe = (window as any).ghostwriter?.ai.onGenerationProgress((progressData: GenerationProgress) => {
+      if (progressData.sceneId !== sceneId) return
+      
       setProgress(progressData)
       
       if (progressData.status === 'generating' && progressData.chunk) {
         setGeneratedText((prev) => prev + progressData.chunk)
+        setActiveTab('output') // Auto-switch to output tab
         // Auto-scroll to bottom
         setTimeout(() => {
           if (progressRef.current) {
@@ -120,189 +131,272 @@ export function AIGenerationPanel({ sceneId, sceneBeat, onInsertProse, onClose }
     handleGenerate()
   }
   
+  const tabs = [
+    { id: 'settings' as TabType, label: 'Settings', icon: Settings },
+    { id: 'context' as TabType, label: 'Context', icon: FileText },
+    { id: 'output' as TabType, label: 'Output', icon: Wand2 },
+  ]
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-9999 flex items-center justify-center"
+      onClick={onClose}
     >
-      <div className="glass-panel w-full max-w-4xl max-h-[90vh] flex flex-col">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" />
+      
+      {/* Panel */}
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-4xl max-h-[85vh] flex flex-col glass-panel m-8"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-obsidian-700">
+        <div className="flex items-center justify-between p-6 border-b border-white/10">
           <div className="flex items-center gap-3">
-            <Sparkles className="w-6 h-6 text-gold-400" />
+            <div className="w-10 h-10 rounded-lg bg-linear-to-br from-amber-500/20 to-amber-600/20 flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-amber-400" />
+            </div>
             <div>
-              <h2 className="text-xl font-semibold text-white">AI Prose Generation</h2>
-              <p className="text-sm text-obsidian-400">Generate compelling prose for this scene</p>
+              <h2 className="text-xl font-semibold text-slate-100">AI Prose Generation</h2>
+              <p className="text-sm text-slate-400">Generate compelling prose for your scene</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 hover:bg-obsidian-800 rounded-lg transition-colors"
-            disabled={isGenerating}
+            className="p-2 hover:bg-white/5 rounded-lg transition-colors text-slate-400 hover:text-slate-200"
           >
-            <X className="w-5 h-5 text-obsidian-400" />
+            <X className="w-5 h-5" />
           </button>
         </div>
-        
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {/* Scene Beat */}
-          {sceneBeat && (
-            <div className="p-4 bg-obsidian-900/50 border border-obsidian-700 rounded-lg">
-              <p className="text-sm font-medium text-obsidian-400 mb-1">Scene Beat</p>
-              <p className="text-white">{sceneBeat}</p>
-            </div>
-          )}
-          
-          {/* Custom Prompt */}
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-obsidian-300">
-              Additional Instructions (Optional)
-            </label>
-            <textarea
-              value={userPrompt}
-              onChange={(e) => setUserPrompt(e.target.value)}
-              placeholder="Add specific directions for the AI (e.g., 'Focus on dialogue', 'Include action sequence')..."
-              className="w-full px-4 py-3 bg-obsidian-900 border border-obsidian-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-gold-400/50 focus:border-gold-400 resize-none"
-              rows={3}
-              disabled={isGenerating}
-            />
-          </div>
-          
-          {/* Temperature Slider */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-obsidian-300">
-                Creativity
-              </label>
-              <span className="text-sm text-gold-400">{temperature.toFixed(1)}</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.1"
-              value={temperature}
-              onChange={(e) => setTemperature(parseFloat(e.target.value))}
-              className="w-full"
-              disabled={isGenerating}
-            />
-            <div className="flex justify-between text-xs text-obsidian-500">
-              <span>Precise</span>
-              <span>Creative</span>
-            </div>
-          </div>
-          
-          {/* Progress Status */}
-          {progress && (
-            <div className={`p-4 rounded-lg border flex items-center gap-3 ${
-              progress.status === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' :
-              progress.status === 'complete' ? 'bg-green-500/10 border-green-500/20 text-green-400' :
-              progress.status === 'cancelled' ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400' :
-              'bg-blue-500/10 border-blue-500/20 text-blue-400'
-            }`}>
-              {progress.status === 'generating' && <Loader2 className="w-5 h-5 animate-spin" />}
-              {progress.status === 'error' && <AlertCircle className="w-5 h-5" />}
-              {progress.status === 'complete' && <CheckCircle className="w-5 h-5" />}
-              <div className="flex-1">
-                <p className="font-medium">{progress.message || progress.status}</p>
-                {progress.totalTokens && (
-                  <p className="text-xs opacity-75 mt-1">{progress.totalTokens} tokens</p>
-                )}
-              </div>
-            </div>
-          )}
-          
-          {/* Error Display */}
-          {error && (
-            <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-medium">Generation Failed</p>
-                <p className="text-sm opacity-90 mt-1">{error}</p>
-              </div>
-            </div>
-          )}
-          
-          {/* Generated Text */}
-          {generatedText && (
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-obsidian-300">
-                Generated Prose
-              </label>
-              <div
-                ref={progressRef}
-                className="p-4 bg-obsidian-900/50 border border-obsidian-700 rounded-lg max-h-96 overflow-y-auto prose prose-invert prose-sm max-w-none"
-              >
-                <p className="text-white whitespace-pre-wrap">{generatedText}</p>
-              </div>
-            </div>
-          )}
-        </div>
-        
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between p-6 border-t border-obsidian-700">
-          <div className="flex gap-2">
-            {generatedText && !isGenerating && (
+
+        {/* Tab Navigation */}
+        <div className="flex border-b border-white/10 px-6">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.id
+            return (
               <button
-                onClick={handleRegenerate}
-                className="px-4 py-2 bg-obsidian-800 text-obsidian-300 rounded-lg hover:bg-obsidian-700 transition-colors flex items-center gap-2"
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`
+                  flex items-center gap-2 px-4 py-3 border-b-2 transition-colors relative
+                  ${isActive
+                    ? 'border-amber-400 text-amber-400'
+                    : 'border-transparent text-slate-400 hover:text-slate-300'
+                  }
+                `}
               >
-                <RefreshCw className="w-4 h-4" />
-                Regenerate
+                <Icon className="w-4 h-4" />
+                <span className="font-medium">{tab.label}</span>
               </button>
+            )
+          })}
+        </div>
+
+        {/* Tab Content */}
+        <div className="flex-1 overflow-hidden">
+          <AnimatePresence mode="wait">
+            {activeTab === 'settings' && (
+              <motion.div
+                key="settings"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                className="h-full overflow-y-auto p-6 space-y-6"
+              >
+                {/* Scene Beat */}
+                {sceneBeat && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">
+                      Scene Synopsis
+                    </label>
+                    <div className="glass-panel p-4 bg-slate-900/30">
+                      <p className="text-slate-300 text-sm">{sceneBeat}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Custom Prompt */}
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    Additional Instructions (Optional)
+                  </label>
+                  <textarea
+                    value={userPrompt}
+                    onChange={(e) => setUserPrompt(e.target.value)}
+                    placeholder="Add specific instructions, tone, or style guidance..."
+                    className="w-full h-32 px-4 py-3 bg-slate-900/50 border border-white/10 rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400/50 resize-none"
+                  />
+                </div>
+
+                {/* Temperature */}
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    Creativity Level: {temperature.toFixed(2)}
+                  </label>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={temperature}
+                    onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                    className="w-full accent-amber-400"
+                  />
+                  <div className="flex justify-between text-xs text-slate-500 mt-1">
+                    <span>More Focused</span>
+                    <span>More Creative</span>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'context' && (
+              <motion.div
+                key="context"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                className="h-full overflow-y-auto"
+              >
+                <ContextBuilder
+                  projectId={projectId}
+                  sceneId={sceneId}
+                  beat={sceneBeat}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'output' && (
+              <motion.div
+                key="output"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                className="h-full flex flex-col"
+              >
+                {/* Status Messages */}
+                {progress && (
+                  <div className="px-6 py-4 border-b border-white/10">
+                    {progress.status === 'building-context' && (
+                      <div className="flex items-center gap-3 text-slate-300">
+                        <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                        <span className="text-sm">Building context...</span>
+                      </div>
+                    )}
+                    {progress.status === 'searching-lore' && (
+                      <div className="flex items-center gap-3 text-slate-300">
+                        <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                        <span className="text-sm">Searching relevant lore...</span>
+                      </div>
+                    )}
+                    {progress.status === 'generating' && (
+                      <div className="flex items-center gap-3 text-slate-300">
+                        <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                        <span className="text-sm">Generating prose...</span>
+                      </div>
+                    )}
+                    {progress.status === 'complete' && (
+                      <div className="flex items-center gap-3 text-green-400">
+                        <CheckCircle className="w-4 h-4" />
+                        <span className="text-sm">Generation complete!</span>
+                      </div>
+                    )}
+                    {progress.status === 'error' && error && (
+                      <div className="flex items-center gap-3 text-red-400">
+                        <AlertCircle className="w-4 h-4" />
+                        <span className="text-sm">{error}</span>
+                      </div>
+                    )}
+                    {progress.status === 'cancelled' && (
+                      <div className="flex items-center gap-3 text-slate-400">
+                        <StopCircle className="w-4 h-4" />
+                        <span className="text-sm">Generation cancelled</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Generated Text */}
+                <div ref={progressRef} className="flex-1 overflow-y-auto p-6">
+                  {generatedText ? (
+                    <div className="prose prose-invert max-w-none">
+                      <div
+                        dangerouslySetInnerHTML={{ __html: generatedText }}
+                        className="text-slate-200 leading-relaxed"
+                      />
+                    </div>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-slate-500">
+                      <div className="text-center">
+                        <Wand2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                        <p>Generated prose will appear here</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between p-6 border-t border-white/10">
+          <div className="flex gap-3">
+            {generatedText && !isGenerating && (
+              <>
+                <button
+                  onClick={handleRegenerate}
+                  className="px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg transition-colors flex items-center gap-2"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Regenerate
+                </button>
+                <button
+                  onClick={handleInsert}
+                  className="px-4 py-2 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-lg transition-colors flex items-center gap-2 font-medium"
+                >
+                  <CheckCircle className="w-4 h-4" />
+                  Insert into Editor
+                </button>
+              </>
             )}
           </div>
+          
           <div className="flex gap-3">
-            {isGenerating ? (
+            <button
+              onClick={onClose}
+              className="px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg transition-colors"
+            >
+              Close
+            </button>
+            {!isGenerating ? (
+              <button
+                onClick={handleGenerate}
+                disabled={!filePath}
+                className="px-6 py-2 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-lg transition-colors flex items-center gap-2 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Sparkles className="w-4 h-4" />
+                Generate
+              </button>
+            ) : (
               <button
                 onClick={handleCancel}
-                className="px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors flex items-center gap-2"
+                className="px-6 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg transition-colors flex items-center gap-2 font-medium"
               >
                 <StopCircle className="w-4 h-4" />
                 Cancel
               </button>
-            ) : generatedText ? (
-              <>
-                <button
-                  onClick={onClose}
-                  className="px-4 py-2 bg-obsidian-800 text-obsidian-300 rounded-lg hover:bg-obsidian-700 transition-colors"
-                >
-                  Discard
-                </button>
-                <button
-                  onClick={handleInsert}
-                  className="px-4 py-2 bg-gold-500/20 text-gold-400 rounded-lg hover:bg-gold-500/30 transition-colors flex items-center gap-2"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  Insert Into Scene
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={onClose}
-                  className="px-4 py-2 bg-obsidian-800 text-obsidian-300 rounded-lg hover:bg-obsidian-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleGenerate}
-                  className="px-4 py-2 bg-gold-500/20 text-gold-400 rounded-lg hover:bg-gold-500/30 transition-colors flex items-center gap-2"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  Generate
-                </button>
-              </>
             )}
           </div>
         </div>
-      </div>
+      </motion.div>
     </motion.div>
   )
 }
