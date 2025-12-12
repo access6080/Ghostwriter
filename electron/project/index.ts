@@ -7,6 +7,7 @@ import {
   safeValidateGhostFile,
   createEmptyProject,
 } from './types.js'
+import { migrateToConfiguration, needsMigration } from './migration.js'
 
 // =============================================================================
 // PROJECT FILE OPERATIONS
@@ -31,6 +32,7 @@ export const create_project = async (title: string, author: string): Promise<Gho
 
 /**
  * Load a project from a .ghost file
+ * Automatically migrates old projects to new schema
  * @param filePath - Absolute path to .ghost file
  * @returns Validated GhostFile object
  */
@@ -42,7 +44,12 @@ export const load_project = async (filePath: string): Promise<GhostFile> => {
   try {
     const fileContent = await fs.promises.readFile(filePath, 'utf-8')
     const data = JSON.parse(fileContent)
-    return validateGhostFile(data)
+    
+    // Migrate if needed
+    const migratedData = needsMigration(data) ? migrateToConfiguration(data) : data
+    
+    // Validate after migration
+    return validateGhostFile(migratedData)
   } catch (error) {
     if (error instanceof SyntaxError) {
       throw new Error(`Invalid JSON in file: ${error.message}`)

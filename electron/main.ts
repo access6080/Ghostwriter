@@ -25,6 +25,7 @@ import {
 import { getAIConfig } from './ai/config.js'
 import type { ProviderName, AISettings } from './ai/config.js'
 import type { AICompletionOptions } from './ai/providers/base.js'
+import { initContextManagerBridge } from './ipc/context-manager-bridge.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -39,7 +40,7 @@ log.transports.console.level = 'debug'
 // │ │
 // │ ├─┬ dist-electron
 // │ │ ├── main.js
-// │ │ └── preload.mjs
+// │ │ └── preload.cjs
 // │
 process.env.APP_ROOT = path.join(__dirname, '..')
 
@@ -258,7 +259,7 @@ function createWindow() {
     } : undefined,
     icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.mjs'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -977,4 +978,11 @@ app.on('activate', () => {
   }
 })
 
-app.whenReady().then(createWindow)
+app.whenReady().then(() => {
+  createWindow()
+  
+  // Initialize Context Manager IPC bridge after window is created
+  if (win) {
+    initContextManagerBridge(win, VITE_DEV_SERVER_URL, RENDERER_DIST)
+  }
+})

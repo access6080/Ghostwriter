@@ -30,6 +30,63 @@ export const EntityStateSchema = z.record(z.string(), z.any())
 export type EntityState = z.infer<typeof EntityStateSchema>
 
 // =============================================================================
+// CONFIGURATION (Context Packages & Prompt Presets)
+// =============================================================================
+
+/**
+ * Context Package - Defines WHAT data the AI retrieves
+ * Controls data filtering and retrieval behavior for AI generation
+ */
+export const ContextPackageSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1, 'Name required'),
+  description: z.string().optional(),
+  
+  // Retrieval switches
+  includeLore: z.boolean().default(true),      // Search vector DB?
+  includeState: z.boolean().default(true),     // Check timeline state?
+  lookbackLimit: z.number().default(2000),     // How many words of previous prose?
+  
+  // Gemini instruction for context filtering
+  // e.g. "Focus on tactical positioning and weapon status. Ignore political lore."
+  retrievalInstruction: z.string().default('Identify all relevant lore and state.'),
+})
+export type ContextPackage = z.infer<typeof ContextPackageSchema>
+
+/**
+ * Prompt Preset - Defines HOW the AI writes
+ * Controls writing style, tone, and generation parameters
+ */
+export const PromptPresetSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1, 'Name required'),
+  description: z.string().optional(),
+  
+  // The template with variables
+  // e.g. "Write in {{STYLE}}. Context: {{CONTEXT_BLOCK}}..."
+  systemTemplate: z.string(),
+  
+  // LLM parameters
+  temperature: z.number().min(0).max(2).default(0.7),
+  modelOverride: z.string().optional(), // 'gpt-4', 'claude-3-sonnet', or null (use app default)
+})
+export type PromptPreset = z.infer<typeof PromptPresetSchema>
+
+/**
+ * Configuration container for project-wide AI settings
+ */
+export const ConfigurationSchema = z.object({
+  // Definitions
+  contextPackages: z.array(ContextPackageSchema),
+  promptPresets: z.array(PromptPresetSchema),
+  
+  // Project-level defaults
+  defaultContextRef: z.string().uuid(),
+  defaultPromptRef: z.string().uuid(),
+})
+export type Configuration = z.infer<typeof ConfigurationSchema>
+
+// =============================================================================
 // CODEX (Static World-Building Elements)
 // =============================================================================
 
@@ -101,6 +158,10 @@ export const ManuscriptNodeSchema: z.ZodType<ManuscriptNode> = z.lazy(() =>
     description: z.string().optional(), // Scene/Chapter/Act description for AI generation
     metadata: z.record(z.string(), z.string()).optional(), // Book-level metadata (style guide, summary, etc.)
     
+    // Configuration overrides (scene-level)
+    contextPackageRef: z.string().uuid().optional(), // Override context package (null = inherit from project)
+    promptPresetRef: z.string().uuid().optional(),   // Override prompt preset (null = inherit from project)
+    
     // Hierarchical structure
     children: z.array(ManuscriptNodeSchema).default([]),
     
@@ -124,6 +185,8 @@ export interface ManuscriptNode {
   wordCount?: number
   description?: string // AI generation guidance for scenes/chapters/acts
   metadata?: Record<string, string> // Book-level metadata (style guide, etc.)
+  contextPackageRef?: string // Scene-level context package override
+  promptPresetRef?: string   // Scene-level prompt preset override
   children: ManuscriptNode[]
   createdAt: string
   updatedAt: string
@@ -162,6 +225,7 @@ export const GhostFileSchema = z.object({
   codex: CodexSchema,
   timeline: TimelineSchema,
   manuscript: z.array(ManuscriptNodeSchema),
+  configuration: ConfigurationSchema,
 })
 export type GhostFile = z.infer<typeof GhostFileSchema>
 
@@ -345,6 +409,10 @@ export function safeValidateGhostFile(data: unknown):
 export function createEmptyProject(title: string, author: string): GhostFile {
   const now = new Date().toISOString()
   
+  // Generate UUIDs for default presets
+  const defaultContextId = crypto.randomUUID()
+  const defaultPromptId = crypto.randomUUID()
+  
   return {
     manifest: {
       version: '1.0.0',
@@ -358,6 +426,39 @@ export function createEmptyProject(title: string, author: string): GhostFile {
     codex: {},
     timeline: {},
     manuscript: [],
+    configuration: {
+      contextPackages: [
+        {
+          id: defaultContextId,
+          name: 'Standard Continuity',
+          description: 'Balanced context retrieval with full lore and state tracking',
+          includeLore: true,
+          includeState: true,
+          lookbackLimit: 1500,
+          retrievalInstruction: 'Retrieve key character traits, current physical state, and immediate environmental details.',
+        },
+      ],
+      promptPresets: [
+        {
+          id: defaultPromptId,
+          name: 'Standard Prose',
+          description: 'Professional narrative prose with balanced pacing',
+          systemTemplate: `You are a bestselling novelist.
+
+CONTEXT:
+{{CONTEXT_BLOCK}}
+
+TASK:
+Expand the following beat into a vivid scene. Show, don't tell. Use sensory details and natural dialogue.
+
+BEAT:
+{{USER_BEAT}}`,
+          temperature: 0.7,
+        },
+      ],
+      defaultContextRef: defaultContextId,
+      defaultPromptRef: defaultPromptId,
+    },
   }
 }
 

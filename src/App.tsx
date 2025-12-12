@@ -1,6 +1,6 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
 import { useDialogStore } from './stores/dialog'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
 import { ProseEditor } from './features/prose-editor/ProseEditor'
 import { CodexPanel } from './components/Codex/CodexPanel'
@@ -12,6 +12,9 @@ import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
 import { AddNodeDialog } from './features/beat-sheet/AddNodeDialog'
 import { CodexForm } from './features/codex/CodexForm'
 import type { NodeType } from '../electron/project/types'
+
+// Lazy load Context Manager to prevent it from blocking main app
+const ContextManager = lazy(() => import('./features/context-manager/ContextManager'))
 
 function App() {
   const {
@@ -36,9 +39,16 @@ function App() {
 
   const [showSettings, setShowSettings] = useState(false)
   const [showQuickActions, setShowQuickActions] = useState(false)
+  const [currentRoute, setCurrentRoute] = useState(window.location.hash)
 
   useEffect(() => {
     setupAutoSave()
+
+    // Listen for hash changes (routing)
+    const handleHashChange = () => {
+      setCurrentRoute(window.location.hash)
+    }
+    window.addEventListener('hashchange', handleHashChange)
 
     // Listen for menu commands
     const handleNewProject = () => handleCreateProject()
@@ -114,6 +124,7 @@ function App() {
     window.addEventListener('keydown', handleKeyDown)
 
     return () => {
+      window.removeEventListener('hashchange', handleHashChange)
       window.ipcRenderer.off('menu:new-project', handleNewProject)
       window.ipcRenderer.off('menu:open-project', handleOpenProject)
       window.ipcRenderer.off('menu:save-project', handleSaveProject)
@@ -197,37 +208,50 @@ function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
-      {/* Animated Gradient Mesh Background */}
-      <div className="gradient-mesh" />
-      
-      {/* Custom Title Bar */}
-      <CustomTitleBar onOpenSettings={() => setShowSettings(true)} />
-      
-      {/* Show Welcome Screen if no project is loaded */}
-      {!currentProject ? (
-        <WelcomeScreen />
+      {/* Check for Context Manager route */}
+      {currentRoute === '#/context-manager' ? (
+        <Suspense fallback={
+          <div className="h-screen bg-zinc-950 flex items-center justify-center">
+            <div className="text-zinc-400">Loading Context Manager...</div>
+          </div>
+        }>
+          <ContextManager />
+        </Suspense>
       ) : (
         <>
-          {/* Main 3-Pane Layout - Floating Panels */}
-          <div className="flex-1 flex gap-4 p-4 relative z-10">
-            {/* Left Sidebar - Beat Sheet (Glass Panel) */}
-            <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
-              <BeatSheet />
-            </div>
+          {/* Animated Gradient Mesh Background */}
+          <div className="gradient-mesh" />
+          
+          {/* Custom Title Bar */}
+          <CustomTitleBar onOpenSettings={() => setShowSettings(true)} />
+          
+          {/* Show Welcome Screen if no project is loaded */}
+          {!currentProject ? (
+            <WelcomeScreen />
+          ) : (
+            <>
+              {/* Main 3-Pane Layout - Floating Panels */}
+              <div className="flex-1 flex gap-4 p-4 relative z-10">
+                {/* Left Sidebar - Beat Sheet (Glass Panel) */}
+                <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
+                  <BeatSheet />
+                </div>
 
-            {/* Center - Prose Editor (Elevated) */}
-            <div className="flex-1 flex flex-col bg-[#0A0A0C] rounded-xl shadow-2xl border border-gray-800/50">
-              <ProseEditor />
-            </div>
+                {/* Center - Prose Editor (Elevated) */}
+                <div className="flex-1 flex flex-col bg-[#0A0A0C] rounded-xl shadow-2xl border border-gray-800/50">
+                  <ProseEditor />
+                </div>
 
-            {/* Right Sidebar - Codex (Glass Panel) */}
-            <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
-              <CodexPanel />
-            </div>
-          </div>
+                {/* Right Sidebar - Codex (Glass Panel) */}
+                <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
+                  <CodexPanel />
+                </div>
+              </div>
 
-          {/* Bottom Status Bar */}
-          <StatusBar />
+              {/* Bottom Status Bar */}
+              <StatusBar />
+            </>
+          )}
         </>
       )}
 
@@ -250,26 +274,26 @@ function App() {
 
       {/* Global Dialogs */}
       {activeDialog === 'addNode' && addNodeState && (
-        <AddNodeDialog
-          parentId={addNodeState.parentId}
-          suggestedType={addNodeState.suggestedType}
-          siblingCount={addNodeState.siblingCount || (() => {
-            // Count existing siblings of the same type
-            if (addNodeState.parentId === null) {
-              return currentProject?.manuscript.filter(n => n.type === (addNodeState.suggestedType || 'book')).length || 0
-            }
-            const parent = getManuscriptNode(addNodeState.parentId)
-            return parent?.children.filter(n => n.type === addNodeState.suggestedType).length || 0
-          })()}
-          onAdd={(type: string, title: string, description?: string, metadata?: Record<string, string>) => {
-            addManuscriptNode(addNodeState.parentId, type as NodeType, title, description, metadata)
-            closeDialog()
-          }}
-          onClose={closeDialog}
-        />
-      )}
+            <AddNodeDialog
+              parentId={addNodeState.parentId}
+              suggestedType={addNodeState.suggestedType}
+              siblingCount={addNodeState.siblingCount || (() => {
+                // Count existing siblings of the same type
+                if (addNodeState.parentId === null) {
+                  return currentProject?.manuscript.filter(n => n.type === (addNodeState.suggestedType || 'book')).length || 0
+                }
+                const parent = getManuscriptNode(addNodeState.parentId)
+                return parent?.children.filter(n => n.type === addNodeState.suggestedType).length || 0
+              })()}
+              onAdd={(type: string, title: string, description?: string, metadata?: Record<string, string>) => {
+                addManuscriptNode(addNodeState.parentId, type as NodeType, title, description, metadata)
+                closeDialog()
+              }}
+              onClose={closeDialog}
+            />
+          )}
 
-      {(activeDialog === 'addEntity' || activeDialog === 'editEntity') && entityState && (
+          {(activeDialog === 'addEntity' || activeDialog === 'editEntity') && entityState && (
         <CodexForm
           entry={entityState.entry}
           onClose={closeDialog}
@@ -277,6 +301,4 @@ function App() {
       )}
     </div>
   )
-}
-
-export default App
+}export default App

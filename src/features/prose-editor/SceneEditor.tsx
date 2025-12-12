@@ -163,6 +163,21 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     }
   }, [])
 
+  // Listen for insert-text events from Context Manager
+  useEffect(() => {
+    const handleInsertText = (_event: any, data: { sceneId: string; text: string }) => {
+      if (data.sceneId === nodeId && editor && !isReadOnly) {
+        editor.chain().focus().insertContent(`<p>${data.text}</p>`).run()
+        saveContent(editor.getHTML())
+      }
+    }
+
+    window.ipcRenderer.on('prose-editor:insert-text', handleInsertText)
+    return () => {
+      window.ipcRenderer.off('prose-editor:insert-text', handleInsertText)
+    }
+  }, [nodeId, editor, isReadOnly, saveContent])
+
   if (!node) {
     return (
       <div className="h-full flex items-center justify-center p-6 text-gray-500">

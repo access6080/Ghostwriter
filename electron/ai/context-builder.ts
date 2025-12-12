@@ -3,7 +3,7 @@
  * Performance: Runs async in main process, does not block renderer
  */
 
-import type { GhostFile, ManuscriptNode, CodexEntry } from '../project/types.js'
+import type { GhostFile, ManuscriptNode, CodexEntry, ContextPackage } from '../project/types.js'
 
 export interface SceneContext {
   sceneId: string
@@ -153,13 +153,23 @@ function getHierarchicalContext(
  * Build comprehensive context for AI generation
  * This function is designed to be called from the main process
  * and does not perform any blocking operations
+ * 
+ * @param project - The ghost file project
+ * @param options - Builder options
+ * @param contextPackage - Context package with retrieval settings (NEW)
+ * @param relevantLore - Pre-searched lore entries
+ * @returns Scene context or null if scene not found
  */
 export async function buildSceneContext(
   project: GhostFile,
   options: ContextBuilderOptions,
+  contextPackage: ContextPackage,
   relevantLore: Array<{ entity: CodexEntry; relevance: number }> = []
 ): Promise<SceneContext | null> {
-  const { sceneId, beat, maxPreviousScenes = 3 } = options
+  const { sceneId, beat } = options
+  
+  // Use lookbackLimit from context package
+  const maxPreviousScenes = Math.floor(contextPackage.lookbackLimit / 500) // Rough estimate: 500 words per scene
   
   // Find the scene node
   const sceneNode = findSceneNode(project.manuscript, sceneId)
@@ -170,8 +180,10 @@ export async function buildSceneContext(
   // Get hierarchical context
   const hierarchy = getHierarchicalContext(project.manuscript, sceneId) || {}
   
-  // Calculate entity states at this scene
-  const entityStates = calculateEntityStates(project, sceneId)
+  // Calculate entity states only if context package includes state
+  const entityStates = contextPackage.includeState 
+    ? calculateEntityStates(project, sceneId)
+    : {}
   
   // Get previous scenes for continuity
   const previousSceneNodes = getPreviousScenes(project.manuscript, sceneId)
@@ -195,13 +207,16 @@ export async function buildSceneContext(
   // Get scene order
   const sceneOrder = previousSceneNodes.length + 1
   
+  // Filter relevant lore based on context package settings
+  const filteredLore = contextPackage.includeLore ? relevantLore : []
+  
   return {
     sceneId,
     sceneName: sceneNode.title,
     sceneOrder,
     beat: beat || sceneNode.beat,
     entityStates,
-    relevantLore,
+    relevantLore: filteredLore,
     previousScenes,
     totalScenes,
     bookName: hierarchy.book,

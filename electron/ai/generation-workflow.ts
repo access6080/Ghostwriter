@@ -10,9 +10,11 @@
  */
 
 import type { AIProvider } from './providers/base.js'
-import type { GhostFile } from '../project/types.js'
+import type { GhostFile, ManuscriptNode } from '../project/types.js'
 import type { SceneContext } from './context-builder.js'
 import { buildSceneContext, formatContextAsPrompt } from './context-builder.js'
+import { resolveSceneConfig } from './resolver.js'
+import { findNodeById } from '../project/types.js'
 import type { VectorSearchResult } from '../vector-db/index.js'
 import { BrowserWindow } from 'electron'
 
@@ -42,6 +44,33 @@ export interface GenerationResult {
   totalTokens?: number
   cost?: number
   error?: string
+}
+
+/**
+ * Compile prompt template with variables
+ * Replaces template variables with actual scene data
+ */
+function compilePromptTemplate(
+  template: string,
+  context: SceneContext,
+  options: GenerationOptions
+): string {
+  let compiled = template
+
+  // Build context block
+  const contextBlock = formatContextAsPrompt(context)
+
+  // Replace variables
+  compiled = compiled.replace(/\{\{CONTEXT_BLOCK\}\}/g, contextBlock)
+  compiled = compiled.replace(/\{\{USER_BEAT\}\}/g, context.beat || '')
+  compiled = compiled.replace(/\{\{SCENE_NAME\}\}/g, context.sceneName)
+  compiled = compiled.replace(/\{\{SCENE_ORDER\}\}/g, context.sceneOrder.toString())
+  compiled = compiled.replace(/\{\{BOOK_NAME\}\}/g, context.bookName || '')
+  compiled = compiled.replace(/\{\{ACT_NAME\}\}/g, context.actName || '')
+  compiled = compiled.replace(/\{\{CHAPTER_NAME\}\}/g, context.chapterName || '')
+  compiled = compiled.replace(/\{\{USER_NOTES\}\}/g, options.userPrompt || '')
+
+  return compiled
 }
 
 /**
@@ -84,7 +113,16 @@ export class AIGenerationWorkflow {
     }
     
     try {
-      // Step 1: Search for relevant lore (if enabled)
+      // Step 0: Resolve scene configuration
+      const sceneNode = findNodeById(project.manuscript, options.sceneId)
+      if (!sceneNode || sceneNode.type !== 'scene') {
+        throw new Error('Scene not found')
+      }
+      
+      const resolvedConfig = resolveSceneConfig(sceneNode as ManuscriptNode, project)
+      const { contextConfig, promptConfig } = resolvedConfig
+      
+      // Step 1: Search for relevant lore (only if context package includes lore)
       window.webContents.send('ai:generation-progress', {
         status: 'searching-lore',
         message: 'Searching for relevant lore...',
@@ -92,7 +130,7 @@ export class AIGenerationWorkflow {
       
       let relevantLore: Array<{ entity: any; relevance: number }> = []
       
-      if (this.vectorSearch && options.beat) {
+      if (contextConfig.includeLore && this.vectorSearch && options.beat) {
         try {
           // Non-blocking lore search
           const searchResults = await Promise.race([
@@ -129,8 +167,8 @@ export class AIGenerationWorkflow {
           sceneId: options.sceneId,
           beat: options.beat,
           includeFullHistory: options.includeHistory,
-          maxPreviousScenes: 3,
         },
+        contextConfig, // Pass the resolved context package
         relevantLore
       )
       
@@ -143,9 +181,9 @@ export class AIGenerationWorkflow {
         return this.handleCancellation()
       }
       
-      // Step 3: Generate prompt
-      const systemPrompt = formatContextAsPrompt(context)
-      const userPrompt = options.userPrompt || 'Write the scene described above.'
+      // Step 3: Generate prompt using template from PromptPreset
+      const systemPrompt = compilePromptTemplate(promptConfig.systemTemplate, context, options)
+      const userPrompt = options.userPrompt || '' // User prompt is optional with new system
       
       // Step 4: Stream generation
       window.webContents.send('ai:generation-progress', {
@@ -161,7 +199,7 @@ export class AIGenerationWorkflow {
       const stream = await this.provider.streamComplete({
         systemPrompt,
         userPrompt,
-        temperature: options.temperature ?? 0.8,
+        temperature: options.temperature ?? promptConfig.temperature, // Use preset temperature as default
         maxTokens: options.maxTokens ?? 2000,
       })
       

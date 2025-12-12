@@ -985,3 +985,6 @@ The previous implementation caused system freezes due to:
 3. Define types in `electron/project/types.ts`
 4. Create initial Zustand stores
 5. Test end-to-end: Create project → Save → Load → Verify
+
+
+## Context manager

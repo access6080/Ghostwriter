@@ -1,0 +1,847 @@
+/**
+ * Context Manager IPC Bridge
+ * Handles communication between main window and Context Manager window
+ */
+
+import { ipcMain, BrowserWindow } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
+import {
+  createContextManagerWindow,
+  getContextManagerWindow,
+  closeContextManagerWindow,
+  sendToContextManager,
+  isContextManagerOpen,
+} from '../windows/context-manager.js'
+import { buildSceneContext, formatContextAsPrompt } from '../ai/context-builder.js'
+import { load_project, save_project } from '../project/index.js'
+import type { GhostFile, ContextPackage, PromptPreset, ManuscriptNode } from '../project/types.js'
+import { findNodeById } from '../project/types.js'
+import { resolveSceneConfig } from '../ai/resolver.js'
+import type { PromptTemplate, TemplateContext } from '../ai/prompt-templates.js'
+import {
+  BUILT_IN_TEMPLATES,
+  compileTemplate,
+  extractVariables,
+  validateTemplate,
+  getTemplate,
+  getTemplatesByCategory,
+} from '../ai/prompt-templates.js'
+import { getGenerationQueue } from '../ai/generation-queue.js'
+import type { GenerationJob, JobType } from '../ai/generation-queue.js'
+import { getAIConfig } from '../ai/config.js'
+
+export interface ContextManagerState {
+  isOpen: boolean
+  currentProjectId: string | null
+  currentSceneId: string | null
+  selectedTemplateId: string | null
+  customTemplates: PromptTemplate[]
+}
+
+let contextManagerState: ContextManagerState = {
+  isOpen: false,
+  currentProjectId: null,
+  currentSceneId: null,
+  selectedTemplateId: null,
+  customTemplates: [],
+}
+
+/**
+ * Initialize Context Manager IPC handlers
+ */
+export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl?: string, rendererDist?: string) {
+  // ============================================================================
+  // WINDOW MANAGEMENT
+  // ============================================================================
+
+  ipcMain.handle('context-manager:open', async (_event: IpcMainInvokeEvent, options?: { projectId?: string; sceneId?: string }) => {
+    try {
+      const window = createContextManagerWindow({
+        parent: mainWindow,
+        devServerUrl,
+        rendererDist: rendererDist || '',
+      })
+
+      contextManagerState.isOpen = true
+      
+      if (options?.projectId) {
+        contextManagerState.currentProjectId = options.projectId
+      }
+      if (options?.sceneId) {
+        contextManagerState.currentSceneId = options.sceneId
+      }
+
+      // Send initial state to the window once it's ready
+      window.webContents.once('did-finish-load', () => {
+        sendToContextManager('context-manager:state-update', contextManagerState)
+      })
+
+      return { success: true, windowId: window.id }
+    } catch (error) {
+      console.error('Failed to open Context Manager:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  ipcMain.handle('context-manager:close', async () => {
+    closeContextManagerWindow()
+    contextManagerState.isOpen = false
+    contextManagerState.currentSceneId = null
+    return { success: true }
+  })
+
+  ipcMain.handle('context-manager:is-open', async () => {
+    return { isOpen: isContextManagerOpen() }
+  })
+
+  ipcMain.handle('context-manager:focus', async () => {
+    const window = getContextManagerWindow()
+    if (window) {
+      window.focus()
+      return { success: true }
+    }
+    return { success: false, error: 'Window not open' }
+  })
+
+  // ============================================================================
+  // STATE MANAGEMENT
+  // ============================================================================
+
+  ipcMain.handle('context-manager:get-state', async () => {
+    return contextManagerState
+  })
+
+  ipcMain.handle('context-manager:set-scene', async (_event: IpcMainInvokeEvent, options: { projectId: string; sceneId: string }) => {
+    contextManagerState.currentProjectId = options.projectId
+    contextManagerState.currentSceneId = options.sceneId
+
+    // Notify Context Manager window
+    sendToContextManager('context-manager:state-update', contextManagerState)
+
+    // Also notify main window
+    mainWindow.webContents.send('context-manager:scene-changed', {
+      projectId: options.projectId,
+      sceneId: options.sceneId,
+    })
+
+    return { success: true }
+  })
+
+  // ============================================================================
+  // TEMPLATE MANAGEMENT
+  // ============================================================================
+
+  ipcMain.handle('context-manager:get-templates', async (_event: IpcMainInvokeEvent, category?: PromptTemplate['category']) => {
+    if (category) {
+      return getTemplatesByCategory(category, contextManagerState.customTemplates)
+    }
+    return [...BUILT_IN_TEMPLATES, ...contextManagerState.customTemplates]
+  })
+
+  ipcMain.handle('context-manager:get-template', async (_event: IpcMainInvokeEvent, templateId: string) => {
+    return getTemplate(templateId, contextManagerState.customTemplates)
+  })
+
+  ipcMain.handle('context-manager:create-template', async (_event: IpcMainInvokeEvent, template: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const newTemplate: PromptTemplate = {
+      ...template,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      isBuiltIn: false,
+    }
+
+    const validation = validateTemplate(newTemplate)
+    if (!validation.valid) {
+      return { success: false, errors: validation.errors }
+    }
+
+    contextManagerState.customTemplates.push(newTemplate)
+    
+    // Notify all windows
+    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
+    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
+
+    return { success: true, template: newTemplate }
+  })
+
+  ipcMain.handle('context-manager:update-template', async (_event: IpcMainInvokeEvent, templateId: string, updates: Partial<PromptTemplate>) => {
+    const templateIndex = contextManagerState.customTemplates.findIndex(t => t.id === templateId)
+    
+    if (templateIndex === -1) {
+      return { success: false, error: 'Template not found or is built-in' }
+    }
+
+    const updatedTemplate: PromptTemplate = {
+      ...contextManagerState.customTemplates[templateIndex],
+      ...updates,
+      id: templateId, // Don't allow ID changes
+      updatedAt: new Date().toISOString(),
+      isBuiltIn: false, // Don't allow changing to built-in
+    }
+
+    const validation = validateTemplate(updatedTemplate)
+    if (!validation.valid) {
+      return { success: false, errors: validation.errors }
+    }
+
+    contextManagerState.customTemplates[templateIndex] = updatedTemplate
+
+    // Notify all windows
+    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
+    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
+
+    return { success: true, template: updatedTemplate }
+  })
+
+  ipcMain.handle('context-manager:delete-template', async (_event: IpcMainInvokeEvent, templateId: string) => {
+    const template = contextManagerState.customTemplates.find(t => t.id === templateId)
+    
+    if (!template) {
+      return { success: false, error: 'Template not found or is built-in' }
+    }
+
+    contextManagerState.customTemplates = contextManagerState.customTemplates.filter(t => t.id !== templateId)
+
+    // Notify all windows
+    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
+    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
+
+    return { success: true }
+  })
+
+  ipcMain.handle('context-manager:select-template', async (_event: IpcMainInvokeEvent, templateId: string | null) => {
+    contextManagerState.selectedTemplateId = templateId
+
+    // Notify Context Manager window
+    sendToContextManager('context-manager:state-update', contextManagerState)
+
+    return { success: true }
+  })
+
+  // ============================================================================
+  // CONFIGURATION MANAGEMENT (Context Packages & Prompt Presets)
+  // ============================================================================
+
+  // Get all context packages
+  ipcMain.handle('context-manager:get-context-packages', async (_event: IpcMainInvokeEvent, projectId: string) => {
+    try {
+      const project = await load_project(projectId)
+      return { success: true, packages: project.configuration.contextPackages }
+    } catch (error) {
+      console.error('Failed to get context packages:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Create new context package
+  ipcMain.handle('context-manager:create-context-package', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    package: Omit<ContextPackage, 'id'>
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const newPackage: ContextPackage = {
+        ...options.package,
+        id: crypto.randomUUID(),
+      }
+
+      project.configuration.contextPackages.push(newPackage)
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true, package: newPackage }
+    } catch (error) {
+      console.error('Failed to create context package:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Update context package
+  ipcMain.handle('context-manager:update-context-package', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    packageId: string
+    updates: Partial<ContextPackage>
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const packageIndex = project.configuration.contextPackages.findIndex(p => p.id === options.packageId)
+      if (packageIndex === -1) {
+        return { success: false, error: 'Context package not found' }
+      }
+
+      project.configuration.contextPackages[packageIndex] = {
+        ...project.configuration.contextPackages[packageIndex],
+        ...options.updates,
+        id: options.packageId, // Don't allow ID changes
+      }
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true, package: project.configuration.contextPackages[packageIndex] }
+    } catch (error) {
+      console.error('Failed to update context package:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Delete context package
+  ipcMain.handle('context-manager:delete-context-package', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    packageId: string
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      // Don't allow deleting if it's the default
+      if (project.configuration.defaultContextRef === options.packageId) {
+        return { success: false, error: 'Cannot delete the default context package. Set a different default first.' }
+      }
+
+      // Don't allow deleting if it's the last one
+      if (project.configuration.contextPackages.length <= 1) {
+        return { success: false, error: 'Cannot delete the last context package' }
+      }
+
+      project.configuration.contextPackages = project.configuration.contextPackages.filter(
+        p => p.id !== options.packageId
+      )
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true }
+    } catch (error) {
+      console.error('Failed to delete context package:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Get all prompt presets
+  ipcMain.handle('context-manager:get-prompt-presets', async (_event: IpcMainInvokeEvent, projectId: string) => {
+    try {
+      const project = await load_project(projectId)
+      return { success: true, presets: project.configuration.promptPresets }
+    } catch (error) {
+      console.error('Failed to get prompt presets:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Create new prompt preset
+  ipcMain.handle('context-manager:create-prompt-preset', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    preset: Omit<PromptPreset, 'id'>
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const newPreset: PromptPreset = {
+        ...options.preset,
+        id: crypto.randomUUID(),
+      }
+
+      project.configuration.promptPresets.push(newPreset)
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true, preset: newPreset }
+    } catch (error) {
+      console.error('Failed to create prompt preset:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Update prompt preset
+  ipcMain.handle('context-manager:update-prompt-preset', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    presetId: string
+    updates: Partial<PromptPreset>
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const presetIndex = project.configuration.promptPresets.findIndex(p => p.id === options.presetId)
+      if (presetIndex === -1) {
+        return { success: false, error: 'Prompt preset not found' }
+      }
+
+      project.configuration.promptPresets[presetIndex] = {
+        ...project.configuration.promptPresets[presetIndex],
+        ...options.updates,
+        id: options.presetId, // Don't allow ID changes
+      }
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true, preset: project.configuration.promptPresets[presetIndex] }
+    } catch (error) {
+      console.error('Failed to update prompt preset:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Delete prompt preset
+  ipcMain.handle('context-manager:delete-prompt-preset', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    presetId: string
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      // Don't allow deleting if it's the default
+      if (project.configuration.defaultPromptRef === options.presetId) {
+        return { success: false, error: 'Cannot delete the default prompt preset. Set a different default first.' }
+      }
+
+      // Don't allow deleting if it's the last one
+      if (project.configuration.promptPresets.length <= 1) {
+        return { success: false, error: 'Cannot delete the last prompt preset' }
+      }
+
+      project.configuration.promptPresets = project.configuration.promptPresets.filter(
+        p => p.id !== options.presetId
+      )
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true }
+    } catch (error) {
+      console.error('Failed to delete prompt preset:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Set project defaults
+  ipcMain.handle('context-manager:set-project-defaults', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    defaultContextRef?: string
+    defaultPromptRef?: string
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      if (options.defaultContextRef) {
+        // Verify the package exists
+        const packageExists = project.configuration.contextPackages.some(p => p.id === options.defaultContextRef)
+        if (!packageExists) {
+          return { success: false, error: 'Context package not found' }
+        }
+        project.configuration.defaultContextRef = options.defaultContextRef
+      }
+
+      if (options.defaultPromptRef) {
+        // Verify the preset exists
+        const presetExists = project.configuration.promptPresets.some(p => p.id === options.defaultPromptRef)
+        if (!presetExists) {
+          return { success: false, error: 'Prompt preset not found' }
+        }
+        project.configuration.defaultPromptRef = options.defaultPromptRef
+      }
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:configuration-updated', project.configuration)
+      mainWindow.webContents.send('context-manager:configuration-updated', project.configuration)
+
+      return { success: true, configuration: project.configuration }
+    } catch (error) {
+      console.error('Failed to set project defaults:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Assign scene configuration
+  ipcMain.handle('context-manager:assign-scene-config', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    sceneId: string
+    contextPackageRef?: string | null
+    promptPresetRef?: string | null
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const sceneNode = findNodeById(project.manuscript, options.sceneId) as ManuscriptNode
+      if (!sceneNode || sceneNode.type !== 'scene') {
+        return { success: false, error: 'Scene not found' }
+      }
+
+      // Update scene configuration
+      if (options.contextPackageRef !== undefined) {
+        sceneNode.contextPackageRef = options.contextPackageRef || undefined
+      }
+      if (options.promptPresetRef !== undefined) {
+        sceneNode.promptPresetRef = options.promptPresetRef || undefined
+      }
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:scene-config-updated', {
+        sceneId: options.sceneId,
+        contextPackageRef: sceneNode.contextPackageRef,
+        promptPresetRef: sceneNode.promptPresetRef,
+      })
+      mainWindow.webContents.send('context-manager:scene-config-updated', {
+        sceneId: options.sceneId,
+        contextPackageRef: sceneNode.contextPackageRef,
+        promptPresetRef: sceneNode.promptPresetRef,
+      })
+
+      return { success: true, scene: sceneNode }
+    } catch (error) {
+      console.error('Failed to assign scene config:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Get resolved scene configuration
+  ipcMain.handle('context-manager:get-scene-config', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    sceneId: string
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      const sceneNode = findNodeById(project.manuscript, options.sceneId) as ManuscriptNode
+      if (!sceneNode || sceneNode.type !== 'scene') {
+        return { success: false, error: 'Scene not found' }
+      }
+
+      const resolved = resolveSceneConfig(sceneNode, project)
+
+      return {
+        success: true,
+        contextConfig: resolved.contextConfig,
+        promptConfig: resolved.promptConfig,
+        sceneOverrides: {
+          contextPackageRef: sceneNode.contextPackageRef,
+          promptPresetRef: sceneNode.promptPresetRef,
+        },
+      }
+    } catch (error) {
+      console.error('Failed to get scene config:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Get full configuration
+  ipcMain.handle('context-manager:get-configuration', async (_event: IpcMainInvokeEvent, projectId: string) => {
+    try {
+      const project = await load_project(projectId)
+      return { success: true, configuration: project.configuration }
+    } catch (error) {
+      console.error('Failed to get configuration:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // ============================================================================
+  // CONTEXT BUILDING & PREVIEW
+  // ============================================================================
+
+  ipcMain.handle('context-manager:build-context', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    sceneId: string
+    beat?: string
+    templateId?: string
+  }) => {
+    try {
+      // Load project
+      const project = await load_project(options.projectId)
+
+      // Get scene node and resolve configuration
+      const sceneNode = findNodeById(project.manuscript, options.sceneId) as ManuscriptNode
+      if (!sceneNode || sceneNode.type !== 'scene') {
+        throw new Error('Scene not found')
+      }
+
+      const resolvedConfig = resolveSceneConfig(sceneNode, project)
+
+      // Build scene context with resolved context package
+      const sceneContext = await buildSceneContext(
+        project,
+        {
+          sceneId: options.sceneId,
+          beat: options.beat,
+        },
+        resolvedConfig.contextConfig, // Pass resolved context package
+        [] // No lore for preview
+      )
+
+      if (!sceneContext) {
+        throw new Error('Failed to build scene context')
+      }
+
+      // Prepare template context
+      const templateContext: TemplateContext = {
+        scene_name: sceneContext.sceneName,
+        scene_beat: sceneContext.beat,
+        scene_hierarchy: `Act ${sceneContext.actName || 'Unknown'} → Chapter ${sceneContext.chapterName || 'Unknown'} → Scene ${sceneContext.sceneOrder}/${sceneContext.totalScenes}`,
+        entity_states: sceneContext.entityStates,
+        previous_scenes: sceneContext.previousScenes,
+        relevant_lore: sceneContext.relevantLore,
+        act_name: sceneContext.actName,
+        chapter_name: sceneContext.chapterName,
+        book_name: project.manifest.title,
+      }
+
+      let compiledPrompt = ''
+      
+      if (options.templateId) {
+        // Use selected template
+        const template = getTemplate(options.templateId, contextManagerState.customTemplates)
+        if (template) {
+          compiledPrompt = compileTemplate(template.template, templateContext)
+        }
+      } else {
+        // Use default formatting
+        compiledPrompt = formatContextAsPrompt(sceneContext)
+      }
+
+      return {
+        success: true,
+        context: sceneContext,
+        templateContext,
+        compiledPrompt,
+      }
+    } catch (error) {
+      console.error('Failed to build context:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // ============================================================================
+  // AI GENERATION OPERATIONS
+  // ============================================================================
+
+  const queue = getGenerationQueue()
+
+  // Start generation
+  ipcMain.handle('context-manager:generate', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    sceneId: string
+    type: JobType
+    templateId?: string
+    userPrompt?: string
+    temperature?: number
+    maxTokens?: number
+    existingProse?: string
+  }) => {
+    try {
+      const jobId = queue.enqueue({
+        projectId: options.projectId,
+        sceneId: options.sceneId,
+        type: options.type,
+        templateId: options.templateId,
+        userPrompt: options.userPrompt,
+        temperature: options.temperature || 0.7,
+        maxTokens: options.maxTokens || 2000,
+        existingProse: options.existingProse,
+      })
+
+      // Start processing in background
+      processGenerationJob(jobId, mainWindow)
+
+      return { success: true, jobId }
+    } catch (error) {
+      console.error('Failed to start generation:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Cancel generation
+  ipcMain.handle('context-manager:cancel-generation', async (_event: IpcMainInvokeEvent, jobId: string) => {
+    const cancelled = queue.cancel(jobId)
+    return { success: cancelled }
+  })
+
+  // Get job status
+  ipcMain.handle('context-manager:get-job', async (_event: IpcMainInvokeEvent, jobId: string) => {
+    const job = queue.getJob(jobId)
+    return job
+  })
+
+  // Get generation history for scene
+  ipcMain.handle('context-manager:get-history', async (_event: IpcMainInvokeEvent, sceneId: string) => {
+    return queue.getHistory(sceneId)
+  })
+
+  // Apply output to scene
+  ipcMain.handle('context-manager:apply-output', async (_event: IpcMainInvokeEvent, options: {
+    sceneId: string
+    output: string
+  }) => {
+    mainWindow.webContents.send('prose-editor:insert-text', {
+      sceneId: options.sceneId,
+      text: options.output,
+    })
+    return { success: true }
+  })
+
+  // ============================================================================
+  // MANUSCRIPT ACCESS
+  // ============================================================================
+
+  ipcMain.handle('context-manager:get-manuscript', async (_event: IpcMainInvokeEvent, projectId: string) => {
+    try {
+      const project = await load_project(projectId)
+      return { success: true, manuscript: project.manuscript }
+    } catch (error) {
+      console.error('Failed to load manuscript:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // ============================================================================
+  // CROSS-WINDOW SYNC
+  // ============================================================================
+
+  // When main window changes active scene, notify Context Manager
+  ipcMain.handle('context-manager:notify-scene-change', async (_event: IpcMainInvokeEvent, options: { projectId: string; sceneId: string }) => {
+    if (isContextManagerOpen()) {
+      contextManagerState.currentProjectId = options.projectId
+      contextManagerState.currentSceneId = options.sceneId
+      sendToContextManager('context-manager:scene-changed', options)
+    }
+    return { success: true }
+  })
+
+  // When main window closes project, notify Context Manager
+  ipcMain.handle('context-manager:notify-project-close', async () => {
+    if (isContextManagerOpen()) {
+      contextManagerState.currentProjectId = null
+      contextManagerState.currentSceneId = null
+      sendToContextManager('context-manager:project-closed', {})
+    }
+    return { success: true }
+  })
+}
+
+/**
+ * Process a generation job
+ */
+async function processGenerationJob(jobId: string, mainWindow: BrowserWindow) {
+  const queue = getGenerationQueue()
+  const job = queue.getJob(jobId)
+  
+  if (!job) return
+
+  const abortController = new AbortController()
+  queue.start(jobId, abortController)
+
+  try {
+    // Load project
+    const project = await load_project(job.projectId)
+
+    // Get scene node and resolve configuration
+    const sceneNode = findNodeById(project.manuscript, job.sceneId) as ManuscriptNode
+    if (!sceneNode || sceneNode.type !== 'scene') {
+      throw new Error('Scene not found')
+    }
+
+    const resolvedConfig = resolveSceneConfig(sceneNode, project)
+
+    // Build context with resolved context package
+    const context = await buildSceneContext(
+      project,
+      {
+        sceneId: job.sceneId,
+      },
+      resolvedConfig.contextConfig, // Use resolved context package
+      [] // Lore will be searched separately if needed
+    )
+
+    if (!context) {
+      throw new Error('Failed to build scene context')
+    }
+
+    // Get template (use job template or fall back to default)
+    const template = job.templateId 
+      ? getTemplate(job.templateId)
+      : getTemplate('prose-generation-default')
+
+    if (!template) {
+      throw new Error('Template not found')
+    }
+
+    // Compile template
+    const templateContext: TemplateContext = {
+      scene_name: context.sceneName,
+      scene_beat: context.beat,
+      scene_hierarchy: `${context.actName || 'Unknown'} → ${context.chapterName || 'Unknown'} → Scene ${context.sceneOrder}/${context.totalScenes}`,
+      entity_states: context.entityStates,
+      previous_scenes: context.previousScenes,
+      relevant_lore: context.relevantLore,
+      act_name: context.actName,
+      chapter_name: context.chapterName,
+      book_name: project.manifest.title,
+      user_notes: job.userPrompt,
+    }
+
+    const systemPrompt = compileTemplate(template.template, templateContext)
+
+    // Get AI provider
+    const aiConfig = await getAIConfig()
+    const provider = await aiConfig.getProvider()
+
+    // Generate
+    let fullOutput = ''
+    const result = await provider.complete({
+      messages: [{ role: 'user', content: systemPrompt }],
+      temperature: job.temperature,
+      maxTokens: job.maxTokens,
+      stream: true,
+      onChunk: (chunk: string) => {
+        fullOutput += chunk
+        sendToContextManager('context-manager:generation-progress', {
+          jobId,
+          chunk,
+        })
+      },
+      abortSignal: abortController.signal,
+    })
+
+    // Complete
+    queue.complete(jobId, fullOutput, result.usage?.totalTokens)
+    sendToContextManager('context-manager:generation-complete', {
+      jobId,
+      output: fullOutput,
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      // Already handled by queue.cancel()
+      return
+    }
+    
+    queue.error(jobId, String(error))
+    sendToContextManager('context-manager:generation-error', {
+      jobId,
+      error: String(error),
+    })
+  }
+}
