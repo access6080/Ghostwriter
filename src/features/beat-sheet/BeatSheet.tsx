@@ -423,7 +423,7 @@ export function BeatSheet() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#0A0A0C]">
+    <div className="h-full flex flex-col">
       {/* Header */}
       <div className="p-4 border-b border-gray-800/50">
         <h2 className="text-lg font-semibold mb-3 text-white">Beat Sheet</h2>

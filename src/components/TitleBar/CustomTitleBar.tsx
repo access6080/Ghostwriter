@@ -81,15 +81,14 @@ export function CustomTitleBar({ onOpenSettings }: { onOpenSettings: () => void 
 
       {/* Right side buttons - macOS */}
       {isMac && (
-        <div className="flex items-center gap-2 mr-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
+        <div className="flex items-center justify-evenly mr-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
           {currentProject && (
             <button
               onClick={handleOpenContextManager}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10 rounded transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-yellow-500/10 rounded transition-colors"
               title="Open Context Manager"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Context Manager</span>
             </button>
           )}
           
@@ -98,7 +97,6 @@ export function CustomTitleBar({ onOpenSettings }: { onOpenSettings: () => void 
             className="flex items-center gap-2 px-3 py-1.5 text-sm text-gold-400 hover:text-gold-300 hover:bg-gold-500/10 rounded transition-colors"
           >
             <Settings className="w-4 h-4" />
-            <span>Settings</span>
           </button>
         </div>
       )}

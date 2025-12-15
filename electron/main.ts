@@ -59,17 +59,48 @@ let win: BrowserWindow | null
 
 function createApplicationMenu() {
   const template: Electron.MenuItemConstructorOptions[] = [
+
+    ...(process.platform === 'darwin' ? [
+      {
+        label: app.name,
+        submenu: [
+        {
+          label: 'About Ghostwriter',
+          click: () => {
+            dialog.showMessageBox(win!, {
+              type: 'info',
+              title: 'About Ghostwriter',
+              message: 'Ghostwriter',
+              detail: 'A local-first creative writing IDE with AI assistance.\nVersion 1.0.0'
+            })
+          }
+        },
+        // Settings
+        { type: 'separator' as const },
+        {
+          label: 'Settings',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            win?.webContents.send('menu:open-settings')
+          }
+        },
+        { type: 'separator' as const },
+        { role: 'services' as const},
+        { type: 'separator' as const },
+        {
+          label: 'Quit Ghostwriter',
+          accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Alt+F4',
+          click: () => {
+            app.quit()
+          }
+        }
+        ]
+      }
+    ] : []),
     // File Menu
     {
       label: 'File',
       submenu: [
-        {
-          label: 'New Project',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => {
-            win?.webContents.send('menu:new-project')
-          }
-        },
         {
           label: 'Open Project...',
           accelerator: 'CmdOrCtrl+O',
@@ -77,21 +108,7 @@ function createApplicationMenu() {
             win?.webContents.send('menu:open-project')
           }
         },
-        { type: 'separator' },
-        {
-          label: 'Save Project',
-          accelerator: 'CmdOrCtrl+S',
-          click: () => {
-            win?.webContents.send('menu:save-project')
-          }
-        },
-        {
-          label: 'Save Project As...',
-          accelerator: 'CmdOrCtrl+Shift+S',
-          click: () => {
-            win?.webContents.send('menu:save-project-as')
-          }
-        },
+  
         { type: 'separator' },
         {
           label: 'Close Project',
@@ -99,15 +116,7 @@ function createApplicationMenu() {
           click: () => {
             win?.webContents.send('menu:close-project')
           }
-        },
-        { type: 'separator' },
-        {
-          label: 'Exit',
-          accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Alt+F4',
-          click: () => {
-            app.quit()
-          }
-        }
+        },  
       ]
     },
     // Edit Menu
@@ -171,20 +180,6 @@ function createApplicationMenu() {
           click: () => {
             win?.webContents.send('menu:add-entity', 'lore')
           }
-        },
-        { type: 'separator' },
-        {
-          label: 'New Scene',
-          accelerator: 'CmdOrCtrl+Shift+N',
-          click: () => {
-            win?.webContents.send('menu:add-node', 'scene')
-          }
-        },
-        {
-          label: 'New Chapter',
-          click: () => {
-            win?.webContents.send('menu:add-node', 'chapter')
-          }
         }
       ]
     },
@@ -195,13 +190,7 @@ function createApplicationMenu() {
         { role: 'minimize' },
         { role: 'zoom' },
         { type: 'separator' },
-        {
-          label: 'Settings',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            win?.webContents.send('menu:open-settings')
-          }
-        },
+        
         ...(process.platform === 'darwin' ? [
           { type: 'separator' as const },
           { role: 'front' as const },
@@ -213,29 +202,29 @@ function createApplicationMenu() {
       ]
     },
     // Help Menu
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'About Ghostwriter',
-          click: () => {
-            dialog.showMessageBox(win!, {
-              type: 'info',
-              title: 'About Ghostwriter Desktop',
-              message: 'Ghostwriter Desktop',
-              detail: 'A local-first creative writing IDE with AI assistance.\nVersion 1.0.0\n\nBuilt with Electron, React, and TypeScript.'
-            })
-          }
-        },
-        { type: 'separator' },
-        {
-          label: 'Documentation',
-          click: () => {
-            win?.webContents.send('menu:show-docs')
-          }
-        }
-      ]
-    }
+    // {
+    //   label: 'Help',
+    //   submenu: [
+    //     {
+    //       label: 'About Ghostwriter',
+    //       click: () => {
+    //         dialog.showMessageBox(win!, {
+    //           type: 'info',
+    //           title: 'About Ghostwriter Desktop',
+    //           message: 'Ghostwriter Desktop',
+    //           detail: 'A local-first creative writing IDE with AI assistance.\nVersion 1.0.0\n\nBuilt with Electron, React, and TypeScript.'
+    //         })
+    //       }
+    //     },
+    //     { type: 'separator' },
+    //     {
+    //       label: 'Documentation',
+    //       click: () => {
+    //         win?.webContents.send('menu:show-docs')
+    //       }
+    //     }
+    //   ]
+    // }
   ]
 
   const menu = Menu.buildFromTemplate(template)

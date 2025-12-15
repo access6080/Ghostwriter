@@ -27,7 +27,7 @@ export function CodexPanel() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#0A0A0C]">
+    <div className="h-full flex flex-col">
       {/* Main Tab Bar */}
       <div className="flex border-b border-gray-800/50">
         <button

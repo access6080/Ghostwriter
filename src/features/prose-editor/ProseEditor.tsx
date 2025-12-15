@@ -34,7 +34,7 @@ export function ProseEditor() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-gray-900">
+    <div className="h-full flex flex-col">
       {/* Tab Bar */}
       <EditorTabs />
 

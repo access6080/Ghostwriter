@@ -1,6 +1,6 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
 import { useDialogStore } from './stores/dialog'
-import { useEffect, useState, lazy, Suspense } from 'react'
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
 import { ProseEditor } from './features/prose-editor/ProseEditor'
 import { CodexPanel } from './components/Codex/CodexPanel'
@@ -11,178 +11,67 @@ import { SettingsPanel } from './features/settings/SettingsPanel'
 import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
 import { AddNodeDialog } from './features/beat-sheet/AddNodeDialog'
 import { CodexForm } from './features/codex/CodexForm'
-import type { NodeType } from '../electron/project/types'
+import type { CodexEntry, NodeType } from '../electron/project/types'
 
 // Lazy load Context Manager to prevent it from blocking main app
 const ContextManager = lazy(() => import('./features/context-manager/ContextManager'))
 
 function App() {
-  const {
-    currentProject,
-    isDirty,
-    filePath,
-    createProject,
-    loadProject,
-    saveProject,
-    closeProject,
-    addCodexEntry,
-    addManuscriptNode,
-    getManuscriptNode,
-  } = useProjectStore()
+  // Only select what we need from stores to minimize re-renders
+  const currentProject = useProjectStore(state => state.currentProject)
+  
+  const activeDialog = useDialogStore(state => state.activeDialog)
+  const addNodeState = useDialogStore(state => state.addNodeState)
+  const entityState = useDialogStore(state => state.entityState)
+  const closeDialog = useDialogStore(state => state.closeDialog)
 
-  const {
-    activeDialog,
-    addNodeState,
-    entityState,
-    closeDialog,
-  } = useDialogStore()
+  const { openAddEntityDialog } = useDialogStore()
 
   const [showSettings, setShowSettings] = useState(false)
   const [showQuickActions, setShowQuickActions] = useState(false)
   const [currentRoute, setCurrentRoute] = useState(window.location.hash)
 
-  useEffect(() => {
-    setupAutoSave()
-
-    // Listen for hash changes (routing)
-    const handleHashChange = () => {
-      setCurrentRoute(window.location.hash)
-    }
-    window.addEventListener('hashchange', handleHashChange)
-
-    // Listen for menu commands
-    const handleNewProject = () => handleCreateProject()
-    const handleOpenProject = () => handleOpenProjectAction()
-    const handleSaveProject = () => handleSaveProjectAction()
-    const handleSaveProjectAs = () => handleSaveProjectAction(true)
-    const handleCloseProject = () => {
-      if (isDirty) {
-        const confirmed = window.confirm('You have unsaved changes. Close anyway?')
-        if (!confirmed) return
-      }
-      closeProject()
-    }
-    
-    const handleAddEntity = (_: any, entityType: string) => {
-      if (!currentProject) {
-        alert('Please open or create a project first')
-        return
-      }
-      
-      const name = window.prompt(`Enter ${entityType} name:`)
-      if (!name) return
-      
-      const description = window.prompt(`Enter ${entityType} description:`)
-      if (!description) return
-      
-      try {
-        addCodexEntry(entityType as 'character' | 'location' | 'item' | 'lore', {
-          name,
-          description,
-          aliases: [],
-          defaultState: {},
-        })
-      } catch (error) {
-        console.error('Failed to add entity:', error)
-      }
-      
-      console.log(`Added ${entityType}: ${name}`)
-    }
-    
-    const handleAddNode = (_: any, nodeType: string) => {
-      if (!currentProject) {
-        alert('Please open or create a project first')
-        return
-      }
-      
-      const title = window.prompt(`Enter ${nodeType} title:`)
-      if (!title) return
-      
-      addManuscriptNode(null, nodeType as any, title)
-      console.log(`Added ${nodeType}: ${title}`)
-    }
-
-    const handleOpenSettings = () => setShowSettings(true)
-
-    window.ipcRenderer.on('menu:new-project', handleNewProject)
-    window.ipcRenderer.on('menu:open-project', handleOpenProject)
-    window.ipcRenderer.on('menu:save-project', handleSaveProject)
-    window.ipcRenderer.on('menu:save-project-as', handleSaveProjectAs)
-    window.ipcRenderer.on('menu:close-project', handleCloseProject)
-    window.ipcRenderer.on('menu:add-entity', handleAddEntity)
-    window.ipcRenderer.on('menu:add-node', handleAddNode)
-    window.ipcRenderer.on('menu:open-settings', handleOpenSettings)
-
-    // Keyboard shortcut for quick actions (Cmd+K / Ctrl+K)
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault()
-        setShowQuickActions((prev) => !prev)
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      window.removeEventListener('hashchange', handleHashChange)
-      window.ipcRenderer.off('menu:new-project', handleNewProject)
-      window.ipcRenderer.off('menu:open-project', handleOpenProject)
-      window.ipcRenderer.off('menu:save-project', handleSaveProject)
-      window.ipcRenderer.off('menu:save-project-as', handleSaveProjectAs)
-      window.ipcRenderer.off('menu:close-project', handleCloseProject)
-      window.ipcRenderer.off('menu:add-entity', handleAddEntity)
-      window.ipcRenderer.off('menu:add-node', handleAddNode)
-      window.ipcRenderer.off('menu:open-settings', handleOpenSettings)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [currentProject, isDirty, createProject, loadProject, saveProject, closeProject, addCodexEntry, addManuscriptNode])
-
-  const handleCreateProject = async () => {
-    const title = window.prompt('Enter project title:', 'My Novel')
-    if (!title) return
-    
-    const author = window.prompt('Enter author name:', 'John Doe')
-    if (!author) return
-
+  // Memoized handlers that use fresh store state via getState()
+  const handleOpenProjectAction = useCallback(async () => {
     try {
-      await createProject(title, author)
-      console.log('Project created successfully')
-    } catch (error) {
-      console.error('Failed to create project:', error)
-      alert('Failed to create project: ' + (error as Error).message)
-    }
-  }
-
-  const handleOpenProjectAction = async () => {
-    try {
-      await loadProject()
+      await useProjectStore.getState().loadProject()
       console.log('Project loaded successfully')
     } catch (error) {
       console.error('Failed to load project:', error)
       alert('Failed to load project: ' + (error as Error).message)
     }
-  }
+  }, [])
 
-  const handleSaveProjectAction = async (saveAs = false) => {
+  const handleCloseProject = useCallback(() => {
+    const { isDirty, closeProject } = useProjectStore.getState()
+    
+    if (isDirty) {
+      const confirmed = window.confirm('You have unsaved changes. Close anyway?')
+      if (!confirmed) return
+    }
+    closeProject()
+  }, [])
+
+  const handleAddEntity = useCallback((_: any, entityType: string) => {
+    const { currentProject } = useProjectStore.getState()
+    
     if (!currentProject) {
-      alert('No project to save')
+      alert('Please open or create a project first')
       return
     }
 
-    try {
-      if (saveAs || !filePath) {
-        await saveProject(undefined) // Will trigger save dialog
-      } else {
-        await saveProject(filePath)
-      }
-      console.log('Project saved successfully')
-    } catch (error) {
-      console.error('Failed to save project:', error)
-      alert('Failed to save project: ' + (error as Error).message)
-    }
-  }
+    openAddEntityDialog()
+    
+  }, [openAddEntityDialog])
+  
 
-  const handleAddEntityFromQuickActions = (entityType: 'character' | 'location' | 'item' | 'lore') => {
+  const handleOpenSettings = useCallback(() => setShowSettings(true), [])
+
+
+  // To be removed, Quick actions not needed
+  const handleAddEntityFromQuickActions = useCallback((entityType: 'character' | 'location' | 'item' | 'lore') => {
+    const { currentProject, addCodexEntry } = useProjectStore.getState()
+    
     if (!currentProject) {
       alert('Please open or create a project first')
       return
@@ -204,7 +93,49 @@ function App() {
     } catch (error) {
       console.error('Failed to add entity:', error)
     }
-  }
+  }, [])
+
+  // Setup auto-save once on mount
+  useEffect(() => {
+    setupAutoSave()
+  }, [])
+
+  // Handle hash changes for routing
+  useEffect(() => {
+    const handleHashChange = () => {
+      setCurrentRoute(window.location.hash)
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  // Attach IPC event listeners
+  useEffect(() => {
+    window.ipcRenderer.on('menu:open-project', handleOpenProjectAction)
+    window.ipcRenderer.on('menu:close-project', handleCloseProject)
+    window.ipcRenderer.on('menu:add-entity', handleAddEntity)
+    window.ipcRenderer.on('menu:open-settings', handleOpenSettings)
+
+    return () => {
+      window.ipcRenderer.off('menu:open-project', handleOpenProjectAction)
+      window.ipcRenderer.off('menu:close-project', handleCloseProject)
+      window.ipcRenderer.off('menu:add-entity', handleAddEntity)
+      window.ipcRenderer.off('menu:open-settings', handleOpenSettings)
+    }
+  }, [handleOpenProjectAction, handleCloseProject, handleAddEntity, handleOpenSettings])
+
+  // Keyboard shortcut for quick actions (Cmd+K / Ctrl+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        setShowQuickActions((prev) => !prev)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
@@ -238,7 +169,7 @@ function App() {
                 </div>
 
                 {/* Center - Prose Editor (Elevated) */}
-                <div className="flex-1 flex flex-col bg-[#0A0A0C] rounded-xl shadow-2xl border border-gray-800/50">
+                <div className="flex-1 flex flex-col glass-panel rounded-xl shadow-2xl">
                   <ProseEditor />
                 </div>
 
@@ -274,26 +205,30 @@ function App() {
 
       {/* Global Dialogs */}
       {activeDialog === 'addNode' && addNodeState && (
-            <AddNodeDialog
-              parentId={addNodeState.parentId}
-              suggestedType={addNodeState.suggestedType}
-              siblingCount={addNodeState.siblingCount || (() => {
-                // Count existing siblings of the same type
-                if (addNodeState.parentId === null) {
-                  return currentProject?.manuscript.filter(n => n.type === (addNodeState.suggestedType || 'book')).length || 0
-                }
-                const parent = getManuscriptNode(addNodeState.parentId)
-                return parent?.children.filter(n => n.type === addNodeState.suggestedType).length || 0
-              })()}
-              onAdd={(type: string, title: string, description?: string, metadata?: Record<string, string>) => {
-                addManuscriptNode(addNodeState.parentId, type as NodeType, title, description, metadata)
-                closeDialog()
-              }}
-              onClose={closeDialog}
-            />
-          )}
+        <AddNodeDialog
+          parentId={addNodeState.parentId}
+          suggestedType={addNodeState.suggestedType}
+          siblingCount={addNodeState.siblingCount || (() => {
+            // Get fresh state for counting siblings
+            const freshProject = useProjectStore.getState().currentProject
+            const freshGetNode = useProjectStore.getState().getManuscriptNode
+            
+            if (addNodeState.parentId === null) {
+              return freshProject?.manuscript.filter(n => n.type === (addNodeState.suggestedType || 'book')).length || 0
+            }
+            const parent = freshGetNode(addNodeState.parentId)
+            return parent?.children.filter(n => n.type === addNodeState.suggestedType).length || 0
+          })()}
+          onAdd={(type: string, title: string, description?: string, metadata?: Record<string, string>) => {
+            const { addManuscriptNode } = useProjectStore.getState()
+            addManuscriptNode(addNodeState.parentId, type as NodeType, title, description, metadata)
+            closeDialog()
+          }}
+          onClose={closeDialog}
+        />
+      )}
 
-          {(activeDialog === 'addEntity' || activeDialog === 'editEntity') && entityState && (
+      {(activeDialog === 'addEntity' || activeDialog === 'editEntity') && entityState && (
         <CodexForm
           entry={entityState.entry}
           onClose={closeDialog}
@@ -301,4 +236,6 @@ function App() {
       )}
     </div>
   )
-}export default App
+}
+
+export default App
