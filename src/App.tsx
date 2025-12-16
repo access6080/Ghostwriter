@@ -1,5 +1,6 @@
 import { useProjectStore, setupAutoSave } from './stores/project'
 import { useDialogStore } from './stores/dialog'
+import { useUIStore } from './stores/ui'
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { BeatSheet } from './components/BeatSheet/BeatSheet'
 import { ProseEditor } from './features/prose-editor/ProseEditor'
@@ -7,6 +8,7 @@ import { CodexPanel } from './components/Codex/CodexPanel'
 import { StatusBar } from './components/StatusBar/StatusBar'
 import { WelcomeScreen } from './components/Welcome/WelcomeScreen'
 import { CustomTitleBar } from './components/TitleBar/CustomTitleBar'
+import { TitleBarSearch } from './components/TitleBar/TitleBarSearch'
 import { SettingsPanel } from './features/settings/SettingsPanel'
 import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
 import { AddNodeDialog } from './features/beat-sheet/AddNodeDialog'
@@ -19,6 +21,7 @@ const ContextManager = lazy(() => import('./features/context-manager/ContextMana
 function App() {
   // Only select what we need from stores to minimize re-renders
   const currentProject = useProjectStore(state => state.currentProject)
+  const { isFocusMode } = useUIStore()
   
   const activeDialog = useDialogStore(state => state.activeDialog)
   const addNodeState = useDialogStore(state => state.addNodeState)
@@ -28,6 +31,7 @@ function App() {
   const { openAddEntityDialog } = useDialogStore()
 
   const [showSettings, setShowSettings] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
   const [showQuickActions, setShowQuickActions] = useState(false)
   const [currentRoute, setCurrentRoute] = useState(window.location.hash)
 
@@ -124,18 +128,20 @@ function App() {
     }
   }, [handleOpenProjectAction, handleCloseProject, handleAddEntity, handleOpenSettings])
 
-  // Keyboard shortcut for quick actions (Cmd+K / Ctrl+K)
+  // Keyboard shortcut for search (Cmd+K / Ctrl+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
-        setShowQuickActions((prev) => !prev)
+        if (currentProject) {
+          setShowSearch(true)
+        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [currentProject])
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
@@ -154,7 +160,10 @@ function App() {
           <div className="gradient-mesh" />
           
           {/* Custom Title Bar */}
-          <CustomTitleBar onOpenSettings={() => setShowSettings(true)} />
+          <CustomTitleBar 
+            onOpenSettings={() => setShowSettings(true)}
+            onOpenSearch={() => setShowSearch(true)}
+          />
           
           {/* Show Welcome Screen if no project is loaded */}
           {!currentProject ? (
@@ -164,9 +173,11 @@ function App() {
               {/* Main 3-Pane Layout - Floating Panels */}
               <div className="flex-1 flex gap-4 p-4 relative z-10">
                 {/* Left Sidebar - Beat Sheet (Glass Panel) */}
-                <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
-                  <BeatSheet />
-                </div>
+                {!isFocusMode && (
+                  <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
+                    <BeatSheet />
+                  </div>
+                )}
 
                 {/* Center - Prose Editor (Elevated) */}
                 <div className="flex-1 flex flex-col glass-panel rounded-xl shadow-2xl">
@@ -174,13 +185,15 @@ function App() {
                 </div>
 
                 {/* Right Sidebar - Codex (Glass Panel) */}
-                <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
-                  <CodexPanel />
-                </div>
+                {!isFocusMode && (
+                  <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
+                    <CodexPanel />
+                  </div>
+                )}
               </div>
 
               {/* Bottom Status Bar */}
-              <StatusBar />
+              {!isFocusMode && <StatusBar />}
             </>
           )}
         </>
@@ -189,11 +202,13 @@ function App() {
       {/* Settings Panel */}
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
 
+      {/* Search Modal */}
+      <TitleBarSearch isOpen={showSearch} onClose={() => setShowSearch(false)} />
+
       {/* Quick Actions Panel */}
       {showQuickActions && (
         <QuickActionsPanel
           onClose={() => setShowQuickActions(false)}
-          onNewProject={handleCreateProject}
           onOpenProject={handleOpenProjectAction}
           onOpenSettings={() => {
             setShowQuickActions(false)

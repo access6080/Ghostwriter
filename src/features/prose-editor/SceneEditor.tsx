@@ -4,10 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useProjectStore } from '../../stores/project'
 import { useEditorStore, TabType } from './editor-store'
 import { EditorToolbar } from './EditorToolbar'
-import { AIGenerationPanel } from './AIGenerationPanel'
 import { editorExtensions } from './extensions'
-import { Save, CheckCircle, AlertCircle, Lock, Sparkles } from 'lucide-react'
+import { Save, CheckCircle, AlertCircle, Lock, Sparkles, Hash, ScrollText } from 'lucide-react'
 import type { ManuscriptNode } from '../../../electron/project/types'
+import { useUIStore } from '../../stores/ui'
 
 type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error'
 
@@ -23,7 +23,7 @@ function collectProse(node: ManuscriptNode): string {
   if (node.type === 'scene') {
     return node.prose || ''
   }
-  
+
   // Combine children prose with scene breaks
   return node.children
     .map((child) => collectProse(child))
@@ -52,11 +52,11 @@ function getSceneIds(node: ManuscriptNode): string[] {
 }
 
 export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
-  const { updateManuscriptNode, getManuscriptNode } = useProjectStore()
-  const { markTabDirty } = useEditorStore()
+  const { updateManuscriptNode, getManuscriptNode, filePath } = useProjectStore()
+  const { markTabDirty, openTab } = useEditorStore()
+  const { showStats } = useUIStore()
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
-  const [showAIPanel, setShowAIPanel] = useState(false)
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
   const isSavingRef = useRef(false)
 
@@ -89,7 +89,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
 
       isSavingRef.current = true
       setSaveStatus('saving')
-      
+
       try {
         // Calculate word count (strip HTML tags)
         const text = htmlContent.replace(/<[^>]*>/g, ' ').trim()
@@ -119,17 +119,16 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     editable: !isReadOnly,
     editorProps: {
       attributes: {
-        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${
-          isReadOnly ? 'cursor-default' : ''
-        }`,
+        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${isReadOnly ? 'cursor-default' : ''
+          }`,
       },
     },
     onUpdate: ({ editor }) => {
       if (isReadOnly) return
-      
+
       setSaveStatus('unsaved')
       markTabDirty(`tab-${nodeId}`, true)
-      
+
       // Clear existing timer
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current)
@@ -208,7 +207,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     }
     switch (saveStatus) {
       case 'saved':
-        return lastSaved ? `Saved at ${lastSaved.toLocaleTimeString()}` : 'Saved'
+        return lastSaved ? `Saved at ${lastSaved.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}` : 'Saved'
       case 'saving':
         return 'Saving...'
       case 'unsaved':
@@ -232,13 +231,26 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
   }
 
   const wordCountDisplay = editor?.storage.characterCount?.words?.() || totalWordCount
-  const charCountDisplay = editor?.storage.characterCount?.characters?.() || 0
   const [showToolbar, setShowToolbar] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
 
   // AI Generation handlers
-  const handleOpenAIPanel = () => {
-    setShowAIPanel(true)
+  const handleOpenAIPanel = async () => {
+    // Open Context Manager with current scene loaded
+    if (!filePath || !nodeId) {
+      alert('Please save the project first')
+      return
+    }
+
+    try {
+      await (window.ghostwriter as any).contextManager.open({
+        projectId: filePath,
+        sceneId: nodeId,
+      })
+    } catch (error) {
+      console.error('Failed to open Context Manager:', error)
+      alert('Failed to open Context Manager. Please try again.')
+    }
   }
 
   const handleInsertProse = (prose: string) => {
@@ -253,11 +265,11 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
   // Handle toolbar visibility with mouse tracking
   const handleMouseMove = (e: React.MouseEvent) => {
     if (isReadOnly) return
-    
+
     // Show toolbar if mouse is near top OR over the toolbar itself
     const nearTop = e.clientY < 150
     const overToolbar = toolbarRef.current?.contains(e.target as Node)
-    
+
     setShowToolbar(nearTop || !!overToolbar)
   }
 
@@ -270,17 +282,36 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     }, 100)
   }
 
+  const handleOpenDescription = () => {
+    if (node) {
+      openTab(nodeId, nodeType, node.title, 'description')
+    }
+  }
+
   return (
-    <div 
-      className="h-full flex flex-col bg-[#0A0A0C] relative"
+    <div
+      className="h-full flex flex-col bg-transparent relative"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
       {/* Header with title and status */}
       <div className="px-6 py-4 border-b border-gray-800/50 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold text-white">{node.title}</h2>
-          <p className="text-xs text-gray-500 mt-1">{getNodeTypeLabel()}</p>
+        <div className="flex items-center gap-4">
+          <div>
+            <h2 className="text-xl font-semibold text-white">{node.title}</h2>
+            <p className="text-xs text-gray-500 mt-1">{getNodeTypeLabel()}</p>
+          </div>
+          {/* Description Button - Only show for scenes */}
+          {nodeType === 'scene' && (
+            <button
+              onClick={handleOpenDescription}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/20 hover:border-purple-500/30 transition-all"
+              title="Edit scene description for AI guidance"
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              <span>{node.description ? 'Edit' : 'Add'} Description</span>
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2 text-sm text-gray-400">
           {getStatusIcon()}
@@ -299,7 +330,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
             transition={{ duration: 0.2 }}
             onMouseEnter={() => setShowToolbar(true)}
           >
-            <EditorToolbar 
+            <EditorToolbar
               editor={editor}
             />
           </motion.div>
@@ -330,24 +361,36 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
             transition={{ delay: 0.3 }}
             onClick={handleOpenAIPanel}
             className="absolute bottom-6 right-6 w-8 h-8 bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 rounded-full flex items-center justify-center shadow-lg border border-gold-500/20 hover:border-gold-400/40 transition-all group"
-            title="Generate with AI (Cmd+G)"
+            title="Open Context Manager (Cmd+G)"
           >
             <Sparkles className="w-4 h-4" />
           </motion.button>
         )}
-      </div>
 
-      {/* AI Generation Panel */}
-      <AnimatePresence>
-        {showAIPanel && nodeType === 'scene' && (
-          <AIGenerationPanel
-            sceneId={nodeId}
-            sceneBeat={node.beat}
-            onInsertProse={handleInsertProse}
-            onClose={() => setShowAIPanel(false)}
-          />
-        )}
-      </AnimatePresence>
+        {/* Zen Stats Pill */}
+        <AnimatePresence>
+          {showStats && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className="absolute bottom-6 right-20 z-10" // Adjusted right position to avoid AI button
+            >
+              <div className="flex items-center gap-4 px-4 py-2 rounded-full border border-white/5 shadow-lg bg-black/40 backdrop-blur-md">
+                <div className="flex items-center gap-2 text-xs font-medium text-gray-400">
+                  <Hash className="w-3 h-3 text-gold-500/70" />
+                  <span className="text-gray-200">{wordCountDisplay}</span>
+                  <span className="text-gray-500">words</span>
+                </div>
+                <div className="w-px h-3 bg-white/10" />
+                <div className="text-xs text-gray-500 font-mono">
+                  {Math.ceil(wordCountDisplay / 250)} min read
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }

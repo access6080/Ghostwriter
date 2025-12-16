@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useProjectStore } from '../../stores/project'
 import { BookMarked, Sparkles } from 'lucide-react'
 import { CodexList } from '../../features/codex/CodexList'
-import { LoreSearch } from '../../features/codex/LoreSearch'
 import { StateTimeline, SceneStatePanel } from '../../features/temporal-state'
 
 type PanelTab = 'codex' | 'state'
@@ -12,7 +11,6 @@ export function CodexPanel() {
   const { currentProject, activeSceneId } = useProjectStore()
   const [activeTab, setActiveTab] = useState<PanelTab>('codex')
   const [stateSubTab, setStateSubTab] = useState<StateSubTab>('timeline')
-  const [searchExpanded, setSearchExpanded] = useState(false)
 
   if (!currentProject) {
     return (
@@ -57,26 +55,9 @@ export function CodexPanel() {
       {/* Tab Content */}
       <div className="flex-1 overflow-hidden flex flex-col">
         {activeTab === 'codex' && (
-          <>
-            {/* Collapsible Search */}
-            <div className="border-b border-gray-800/50">
-              <button
-                onClick={() => setSearchExpanded(!searchExpanded)}
-                className="w-full px-4 py-2 flex items-center justify-between text-xs text-gray-400 hover:text-gold hover:bg-gold/5 transition-all"
-              >
-                <span>Search Lore</span>
-                <span className={`transition-transform ${searchExpanded ? 'rotate-180' : ''}`}>▼</span>
-              </button>
-              {searchExpanded && (
-                <div className="max-h-80 overflow-hidden">
-                  <LoreSearch />
-                </div>
-              )}
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <CodexList />
-            </div>
-          </>
+          <div className="flex-1 overflow-hidden">
+            <CodexList />
+          </div>
         )}
         {activeTab === 'state' && (
           <>

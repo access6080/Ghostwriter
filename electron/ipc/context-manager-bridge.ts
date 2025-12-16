@@ -14,20 +14,19 @@ import {
 } from '../windows/context-manager.js'
 import { buildSceneContext, formatContextAsPrompt } from '../ai/context-builder.js'
 import { load_project, save_project } from '../project/index.js'
-import type { GhostFile, ContextPackage, PromptPreset, ManuscriptNode } from '../project/types.js'
+import type { ContextPackage, PromptPreset, ManuscriptNode } from '../project/types.js'
 import { findNodeById } from '../project/types.js'
 import { resolveSceneConfig } from '../ai/resolver.js'
 import type { PromptTemplate, TemplateContext } from '../ai/prompt-templates.js'
 import {
   BUILT_IN_TEMPLATES,
   compileTemplate,
-  extractVariables,
   validateTemplate,
   getTemplate,
   getTemplatesByCategory,
 } from '../ai/prompt-templates.js'
 import { getGenerationQueue } from '../ai/generation-queue.js'
-import type { GenerationJob, JobType } from '../ai/generation-queue.js'
+import type { JobType } from '../ai/generation-queue.js'
 import { getAIConfig } from '../ai/config.js'
 
 export interface ContextManagerState {
@@ -125,6 +124,31 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
     })
 
     return { success: true }
+  })
+
+  ipcMain.handle('context-manager:get-project-data', async () => {
+    try {
+      if (!contextManagerState.currentProjectId) {
+        return { success: false, error: 'No project loaded' }
+      }
+
+      const project = await load_project(contextManagerState.currentProjectId)
+      if (!project) {
+        return { success: false, error: 'Failed to load project' }
+      }
+
+      return {
+        success: true,
+        data: {
+          codex: project.codex || [],
+          manuscript: project.manuscript || null,
+          configuration: project.configuration || {},
+        }
+      }
+    } catch (error) {
+      console.error('Failed to get project data:', error)
+      return { success: false, error: String(error) }
+    }
   })
 
   // ============================================================================
@@ -739,6 +763,206 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
       sendToContextManager('context-manager:project-closed', {})
     }
     return { success: true }
+  })
+
+  // ============================================================================
+  // COMPOSER FUNCTION RESOLUTION
+  // ============================================================================
+
+  ipcMain.handle('context-manager:resolve-composer-functions', async (_event: IpcMainInvokeEvent, payload: { prompt: string }) => {
+    try {
+      const { prompt } = payload
+      const project = await load_project()
+
+      if (!project) {
+        return { success: false, error: 'No project loaded' }
+      }
+
+      let resolvedPrompt = prompt
+
+      // Parse and resolve @function(args) calls
+      // Pattern: @functionName(args)
+      const functionRegex = /@(\w+)\(([^)]*)\)/g
+      const matches = Array.from(prompt.matchAll(functionRegex))
+
+      for (const match of matches) {
+        const [fullMatch, functionName, args] = match
+        let resolvedContent = ''
+
+        try {
+          switch (functionName) {
+            case 'character': {
+              // @character(name) or @character(name).state
+              const parts = fullMatch.split('.')
+              const baseName = args.trim()
+              const property = parts.length > 1 ? parts[1] : null
+
+              const character = Object.values(project.codex).find(
+                (entry) => entry.type === 'character' && entry.name.toLowerCase() === baseName.toLowerCase()
+              )
+
+              if (character) {
+                if (property === 'state') {
+                  resolvedContent = character.notes || 'No current state available.'
+                } else {
+                  resolvedContent = `${character.name}\n${character.summary || ''}\n\nDetails:\n${character.content || ''}`
+                }
+              } else {
+                resolvedContent = `[Character "${baseName}" not found]`
+              }
+              break
+            }
+
+            case 'scene': {
+              // @scene(current) or @scene(id)
+              const sceneRef = args.trim()
+              let targetScene: ManuscriptNode | null = null
+
+              if (sceneRef === 'current' && contextManagerState.currentSceneId) {
+                targetScene = findNodeById(project.manuscript, contextManagerState.currentSceneId)
+              } else {
+                targetScene = findNodeById(project.manuscript, sceneRef)
+              }
+
+              if (targetScene && targetScene.type === 'scene') {
+                resolvedContent = `Scene: ${targetScene.title || 'Untitled'}\n\n${targetScene.prose || ''}`
+              } else {
+                resolvedContent = `[Scene "${sceneRef}" not found]`
+              }
+              break
+            }
+
+            case 'lookback': {
+              // @lookback(1500) - get previous N words
+              const wordCount = parseInt(args.trim()) || 1500
+              
+              if (contextManagerState.currentSceneId) {
+                const currentScene = findNodeById(project.manuscript, contextManagerState.currentSceneId)
+                if (currentScene) {
+                  // Get all scenes before current
+                  const allScenes: ManuscriptNode[] = []
+                  const collectScenes = (nodes: ManuscriptNode[]) => {
+                    for (const node of nodes) {
+                      if (node.type === 'scene') {
+                        allScenes.push(node)
+                        if (node.id === contextManagerState.currentSceneId) {
+                          return true // Stop when we reach current scene
+                        }
+                      }
+                      if (node.children && collectScenes(node.children)) {
+                        return true
+                      }
+                    }
+                    return false
+                  }
+                  collectScenes(project.manuscript)
+
+                  // Concatenate prose from previous scenes
+                  let previousText = ''
+                  for (const scene of allScenes) {
+                    if (scene.id === contextManagerState.currentSceneId) break
+                    if (scene.prose) {
+                      previousText += scene.prose + '\n\n'
+                    }
+                  }
+
+                  // Trim to word count
+                  const words = previousText.split(/\s+/)
+                  const trimmed = words.slice(-wordCount).join(' ')
+                  resolvedContent = trimmed || '[No previous content]'
+                }
+              } else {
+                resolvedContent = '[No current scene set - cannot lookback]'
+              }
+              break
+            }
+
+            case 'lore': {
+              // @lore(topic)
+              const topic = args.trim()
+              const loreEntry = Object.values(project.codex).find(
+                (entry) => entry.type === 'lore' && entry.name.toLowerCase().includes(topic.toLowerCase())
+              )
+
+              if (loreEntry) {
+                resolvedContent = `${loreEntry.name}\n${loreEntry.summary || ''}\n\n${loreEntry.content || ''}`
+              } else {
+                resolvedContent = `[Lore entry matching "${topic}" not found]`
+              }
+              break
+            }
+
+            case 'location': {
+              // @location(name)
+              const locationName = args.trim()
+              const location = Object.values(project.codex).find(
+                (entry) => entry.type === 'location' && entry.name.toLowerCase() === locationName.toLowerCase()
+              )
+
+              if (location) {
+                resolvedContent = `${location.name}\n${location.summary || ''}\n\n${location.content || ''}`
+              } else {
+                resolvedContent = `[Location "${locationName}" not found]`
+              }
+              break
+            }
+
+            case 'item': {
+              // @item(name)
+              const itemName = args.trim()
+              const item = Object.values(project.codex).find(
+                (entry) => entry.type === 'item' && entry.name.toLowerCase() === itemName.toLowerCase()
+              )
+
+              if (item) {
+                resolvedContent = `${item.name}\n${item.summary || ''}\n\n${item.content || ''}`
+              } else {
+                resolvedContent = `[Item "${itemName}" not found]`
+              }
+              break
+            }
+
+            case 'beat': {
+              // @beat(current) or @beat(sceneId)
+              const sceneRef = args.trim()
+              let targetScene: ManuscriptNode | null = null
+
+              if (sceneRef === 'current' && contextManagerState.currentSceneId) {
+                targetScene = findNodeById(project.manuscript, contextManagerState.currentSceneId)
+              } else {
+                targetScene = findNodeById(project.manuscript, sceneRef)
+              }
+
+              if (targetScene && targetScene.type === 'scene') {
+                resolvedContent = targetScene.beat || '[No beat defined for this scene]'
+              } else {
+                resolvedContent = `[Scene "${sceneRef}" not found]`
+              }
+              break
+            }
+
+            case 'summarize':
+            case 'timeline':
+              // These would require more complex implementation
+              resolvedContent = `[Function @${functionName}() not yet implemented]`
+              break
+
+            default:
+              resolvedContent = `[Unknown function: @${functionName}()]`
+          }
+        } catch (err) {
+          resolvedContent = `[Error resolving @${functionName}(): ${err}]`
+        }
+
+        // Replace the function call with resolved content
+        resolvedPrompt = resolvedPrompt.replace(fullMatch, resolvedContent)
+      }
+
+      return { success: true, resolvedPrompt }
+    } catch (error) {
+      console.error('Failed to resolve composer functions:', error)
+      return { success: false, error: String(error) }
+    }
   })
 }
 

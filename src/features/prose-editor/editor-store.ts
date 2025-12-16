@@ -6,8 +6,9 @@ import { immer } from 'zustand/middleware/immer'
  * - scene: Single scene editing
  * - chapter: Combined view of all scenes in a chapter (read-only combined, editable scenes)
  * - act: Combined view of all chapters in an act
+ * - description: Scene/Chapter/Act description editing
  */
-export type TabType = 'scene' | 'chapter' | 'act' | 'book'
+export type TabType = 'scene' | 'chapter' | 'act' | 'book' | 'description'
 
 export interface EditorTab {
   id: string
@@ -15,6 +16,7 @@ export interface EditorTab {
   nodeType: TabType
   title: string
   isDirty: boolean
+  contentType?: 'prose' | 'description' // What content this tab edits
 }
 
 interface EditorState {
@@ -23,7 +25,7 @@ interface EditorState {
   activeTabId: string | null
   
   // Actions
-  openTab: (nodeId: string, nodeType: TabType, title: string) => void
+  openTab: (nodeId: string, nodeType: TabType, title: string, contentType?: 'prose' | 'description') => void
   closeTab: (tabId: string) => void
   setActiveTab: (tabId: string) => void
   markTabDirty: (tabId: string, isDirty: boolean) => void
@@ -37,10 +39,11 @@ export const useEditorStore = create<EditorState>()(
     tabs: [],
     activeTabId: null,
 
-    openTab: (nodeId, nodeType, title) => {
+    openTab: (nodeId, nodeType, title, contentType = 'prose') => {
       set((state) => {
-        // Check if tab already exists
-        const existingTab = state.tabs.find((t) => t.nodeId === nodeId)
+        // Check if tab already exists with same content type
+        const tabKey = contentType === 'description' ? `desc-${nodeId}` : `tab-${nodeId}`
+        const existingTab = state.tabs.find((t) => t.id === tabKey)
         
         if (existingTab) {
           // Just activate the existing tab
@@ -48,11 +51,12 @@ export const useEditorStore = create<EditorState>()(
         } else {
           // Create new tab
           const newTab: EditorTab = {
-            id: `tab-${nodeId}`,
+            id: tabKey,
             nodeId,
             nodeType,
             title,
             isDirty: false,
+            contentType,
           }
           state.tabs.push(newTab)
           state.activeTabId = newTab.id

@@ -2,6 +2,7 @@ import { useProjectStore } from '../../stores/project'
 import { useEditorStore } from './editor-store'
 import { EditorTabs } from './EditorTabs'
 import { SceneEditor } from './SceneEditor'
+import { DescriptionEditor } from './DescriptionEditor'
 import { FileText, PenTool } from 'lucide-react'
 import './editor-styles.css'
 
@@ -41,11 +42,18 @@ export function ProseEditor() {
       {/* Editor Content */}
       <div className="flex-1 overflow-hidden">
         {activeTab ? (
-          <SceneEditor
-            key={activeTab.id}
-            nodeId={activeTab.nodeId}
-            nodeType={activeTab.nodeType}
-          />
+          activeTab.contentType === 'description' ? (
+            <DescriptionEditor
+              key={activeTab.id}
+              nodeId={activeTab.nodeId}
+            />
+          ) : (
+            <SceneEditor
+              key={activeTab.id}
+              nodeId={activeTab.nodeId}
+              nodeType={activeTab.nodeType}
+            />
+          )
         ) : (
           <div className="h-full flex items-center justify-center p-6 text-gray-500">
             <div className="text-center">

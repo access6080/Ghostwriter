@@ -1,10 +1,21 @@
 @import "tailwindcss";
 
+@theme {
+  --color-obsidian-800: #27272a; /* Zinc 800 */
+  --color-obsidian-900: #18181b; /* Zinc 900 */
+  --color-obsidian-950: #09090b; /* Zinc 950 */
+  
+  --color-gold-400: #fbbf24; /* Amber 400 adjusted */
+  --color-gold-500: #d99e36; /* Original Gold */
+  --color-gold-600: #b45309; /* Amber 700 */
+}
+
 /* Obsidian & Gold Theme with Glassmorphism */
 @layer base {
   body {
-    @apply bg-[#09090B] text-gray-100;
-    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Roboto', sans-serif;
+    background-color: var(--color-obsidian-950);
+    @apply text-gray-100;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
   }
 }
 
@@ -68,13 +79,47 @@
     inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
 }
 
-/* Gold accent color */
+/* Reusable Modal Glass Style */
+.glass-modal {
+  @apply bg-obsidian-950/80 backdrop-blur-xl border border-white/10 shadow-2xl;
+  box-shadow: 
+    0 20px 50px -12px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Standardized Glass Button */
+.glass-button {
+  @apply px-4 py-2 rounded-lg transition-all duration-200 font-medium border;
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: theme('colors.gray.300');
+}
+
+.glass-button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: white;
+}
+
+.glass-button.data-primary {
+  background: rgba(217, 158, 54, 0.15);
+  border-color: rgba(217, 158, 54, 0.3);
+  color: var(--color-gold-400);
+}
+
+.glass-button.data-primary:hover {
+  background: rgba(217, 158, 54, 0.25);
+  border-color: rgba(217, 158, 54, 0.5);
+  box-shadow: 0 0 15px rgba(217, 158, 54, 0.1);
+}
+
+/* Gold accent color helpers */
 .text-gold {
-  color: #D99E36;
+  color: var(--color-gold-500);
 }
 
 .bg-gold {
-  background-color: #D99E36;
+  background-color: var(--color-gold-500);
 }
 
 .border-gold {
@@ -98,11 +143,17 @@
 
 /* Zen stats pill */
 .zen-pill {
-  background: rgba(24, 24, 27, 0.8);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid rgba(217, 158, 54, 0.2);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  background: rgba(9, 9, 11, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+}
+
+.zen-pill:hover {
+  border-color: rgba(217, 158, 54, 0.3);
+  background: rgba(9, 9, 11, 0.95);
 }
 
 /* Draggable region for custom titlebar */

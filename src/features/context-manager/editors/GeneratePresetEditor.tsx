@@ -1,0 +1,197 @@
+/**
+ * Generate Preset Editor
+ * Attach final prompts to scenes and run generation
+ */
+
+import React, { useState, useEffect } from 'react'
+import { Zap, Save, Play, FileText } from 'lucide-react'
+
+interface GeneratePresetEditorProps {
+  preset: any
+  scenes: any[]
+  onSave: (updatedPreset: any) => void
+  onGenerate: (preset: any, sceneId: string) => Promise<void>
+}
+
+export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: GeneratePresetEditorProps) {
+  const [name, setName] = useState(preset.name || '')
+  const [description, setDescription] = useState(preset.description || '')
+  const [finalPrompt, setFinalPrompt] = useState(preset.finalPrompt || '')
+  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(preset.sceneId || null)
+  const [hasChanges, setHasChanges] = useState(false)
+  const [isGenerating, setIsGenerating] = useState(false)
+
+  useEffect(() => {
+    setName(preset.name || '')
+    setDescription(preset.description || '')
+    setFinalPrompt(preset.finalPrompt || '')
+    setSelectedSceneId(preset.sceneId || null)
+    setHasChanges(false)
+  }, [preset])
+
+  const handleSave = () => {
+    const updated = {
+      ...preset,
+      name,
+      description,
+      finalPrompt,
+      sceneId: selectedSceneId,
+      updatedAt: new Date().toISOString(),
+    }
+    onSave(updated)
+    setHasChanges(false)
+  }
+
+  const handleGenerate = async () => {
+    if (!selectedSceneId) {
+      alert('Please select a scene first')
+      return
+    }
+
+    setIsGenerating(true)
+    try {
+      if (hasChanges) {
+        handleSave()
+      }
+
+      await onGenerate({
+        ...preset,
+        name,
+        finalPrompt,
+        sceneId: selectedSceneId,
+      }, selectedSceneId)
+    } catch (error) {
+      console.error('Failed to generate:', error)
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  const handleChange = () => {
+    setHasChanges(true)
+  }
+
+  const selectedScene = scenes.find(s => s.id === selectedSceneId)
+
+  return (
+    <div className="h-full flex flex-col bg-zinc-900">
+      {/* Header */}
+      <div className="flex-shrink-0 px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Zap className="w-5 h-5 text-gold-400" />
+          <div className="flex-1">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value)
+                handleChange()
+              }}
+              className="text-lg font-semibold text-zinc-100 bg-transparent border-none focus:outline-none focus:ring-0 px-0"
+              placeholder="Generate Preset Name"
+            />
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value)
+                handleChange()
+              }}
+              className="text-sm text-zinc-500 bg-transparent border-none focus:outline-none focus:ring-0 px-0 w-full"
+              placeholder="Description"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleGenerate}
+            disabled={isGenerating || !selectedSceneId}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              isGenerating || !selectedSceneId
+                ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                : 'bg-gold-500 hover:bg-gold-600 text-white'
+            }`}
+          >
+            <Play className="w-4 h-4" />
+            {isGenerating ? 'Generating...' : 'Generate'}
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={!hasChanges}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              hasChanges
+                ? 'bg-purple-500 hover:bg-purple-600 text-white'
+                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+            }`}
+          >
+            <Save className="w-4 h-4" />
+            {hasChanges ? 'Save' : 'Saved'}
+          </button>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        {/* Scene Selection */}
+        <div>
+          <label className="block text-sm font-medium text-zinc-300 mb-2">
+            Target Scene
+          </label>
+          <select
+            value={selectedSceneId || ''}
+            onChange={(e) => {
+              setSelectedSceneId(e.target.value || null)
+              handleChange()
+            }}
+            className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-md text-zinc-100 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent"
+          >
+            <option value="">Select a scene...</option>
+            {scenes.map((scene) => (
+              <option key={scene.id} value={scene.id}>
+                {scene.path ? scene.path.join(' › ') : scene.title}
+              </option>
+            ))}
+          </select>
+          {selectedScene && (
+            <div className="mt-2 p-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
+              <div className="text-xs text-zinc-500 mb-1">Selected Scene</div>
+              <div className="text-sm text-zinc-300">{selectedScene.title}</div>
+              {selectedScene.beat && (
+                <div className="text-xs text-zinc-500 mt-1">{selectedScene.beat}</div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Final Prompt */}
+        <div className="flex-1 flex flex-col">
+          <label className="block text-sm font-medium text-zinc-300 mb-2">
+            Final Prompt
+            <span className="text-xs text-zinc-500 ml-2">(Ready to send to the model)</span>
+          </label>
+          <textarea
+            value={finalPrompt}
+            onChange={(e) => {
+              setFinalPrompt(e.target.value)
+              handleChange()
+            }}
+            className="flex-1 min-h-[400px] px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-md text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent resize-none font-mono text-sm leading-relaxed"
+            placeholder="Paste or edit the final prompt here..."
+          />
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="px-4 py-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
+            <div className="text-xs text-zinc-500 mb-1">Prompt Length</div>
+            <div className="text-lg font-semibold text-zinc-100">{finalPrompt.length} chars</div>
+          </div>
+          <div className="px-4 py-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
+            <div className="text-xs text-zinc-500 mb-1">Estimated Tokens</div>
+            <div className="text-lg font-semibold text-zinc-100">~{Math.ceil(finalPrompt.length / 4)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
