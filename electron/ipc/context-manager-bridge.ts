@@ -31,7 +31,7 @@ import { getAIConfig } from '../ai/config.js'
 
 export interface ContextManagerState {
   isOpen: boolean
-  currentProjectId: string | null
+  currentProjectId: string | null // This will be the file path
   currentSceneId: string | null
   selectedTemplateId: string | null
   customTemplates: PromptTemplate[]
@@ -43,6 +43,13 @@ let contextManagerState: ContextManagerState = {
   currentSceneId: null,
   selectedTemplateId: null,
   customTemplates: [],
+}
+
+/**
+ * Set the current project file path
+ */
+export function setContextManagerProjectPath(filePath: string | null) {
+  contextManagerState.currentProjectId = filePath
 }
 
 /**
@@ -772,7 +779,12 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
   ipcMain.handle('context-manager:resolve-composer-functions', async (_event: IpcMainInvokeEvent, payload: { prompt: string }) => {
     try {
       const { prompt } = payload
-      const project = await load_project()
+      
+      if (!contextManagerState.currentProjectId) {
+        return { success: false, error: 'No project file path available' }
+      }
+      
+      const project = await load_project(contextManagerState.currentProjectId)
 
       if (!project) {
         return { success: false, error: 'No project loaded' }

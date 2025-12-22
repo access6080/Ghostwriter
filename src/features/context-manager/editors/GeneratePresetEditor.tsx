@@ -16,7 +16,8 @@ interface GeneratePresetEditorProps {
 export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: GeneratePresetEditorProps) {
   const [name, setName] = useState(preset.name || '')
   const [description, setDescription] = useState(preset.description || '')
-  const [finalPrompt, setFinalPrompt] = useState(preset.finalPrompt || '')
+  const [finalPrompt, setFinalPrompt] = useState(preset.systemTemplate || preset.finalPrompt || '')
+  const [temperature, setTemperature] = useState(preset.temperature || 0.7)
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(preset.sceneId || null)
   const [hasChanges, setHasChanges] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -24,7 +25,8 @@ export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: Gen
   useEffect(() => {
     setName(preset.name || '')
     setDescription(preset.description || '')
-    setFinalPrompt(preset.finalPrompt || '')
+    setFinalPrompt(preset.systemTemplate || preset.finalPrompt || '')
+    setTemperature(preset.temperature || 0.7)
     setSelectedSceneId(preset.sceneId || null)
     setHasChanges(false)
   }, [preset])
@@ -34,7 +36,8 @@ export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: Gen
       ...preset,
       name,
       description,
-      finalPrompt,
+      systemTemplate: finalPrompt,
+      temperature,
       sceneId: selectedSceneId,
       updatedAt: new Date().toISOString(),
     }
@@ -181,7 +184,7 @@ export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: Gen
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <div className="px-4 py-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
             <div className="text-xs text-zinc-500 mb-1">Prompt Length</div>
             <div className="text-lg font-semibold text-zinc-100">{finalPrompt.length} chars</div>
@@ -189,6 +192,24 @@ export function GeneratePresetEditor({ preset, scenes, onSave, onGenerate }: Gen
           <div className="px-4 py-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
             <div className="text-xs text-zinc-500 mb-1">Estimated Tokens</div>
             <div className="text-lg font-semibold text-zinc-100">~{Math.ceil(finalPrompt.length / 4)}</div>
+          </div>
+          <div className="px-4 py-3 bg-zinc-800/50 rounded-md border border-zinc-700/50">
+            <div className="text-xs text-zinc-500 mb-1">Temperature</div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min="0"
+                max="2"
+                step="0.1"
+                value={temperature}
+                onChange={(e) => {
+                  setTemperature(parseFloat(e.target.value))
+                  handleChange()
+                }}
+                className="flex-1"
+              />
+              <span className="text-sm font-semibold text-zinc-100 w-10">{temperature.toFixed(1)}</span>
+            </div>
           </div>
         </div>
       </div>

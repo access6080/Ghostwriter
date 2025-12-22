@@ -25,7 +25,7 @@ import {
 import { getAIConfig } from './ai/config.js'
 import type { ProviderName, AISettings } from './ai/config.js'
 import type { AICompletionOptions } from './ai/providers/base.js'
-import { initContextManagerBridge } from './ipc/context-manager-bridge.js'
+import { initContextManagerBridge, setContextManagerProjectPath } from './ipc/context-manager-bridge.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -52,6 +52,7 @@ export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
 
 let win: BrowserWindow | null
+let currentProjectFilePath: string | null = null
 
 // =============================================================================
 // APPLICATION MENU
@@ -312,6 +313,8 @@ ipcMain.handle('project:open', async (_, { filePath }: { filePath?: string } = {
 
     log.info(`Opening project: ${targetPath}`)
     const project = await load_project(targetPath!)
+    currentProjectFilePath = targetPath!
+    setContextManagerProjectPath(targetPath!)
     return { success: true, data: project, filePath: targetPath }
   } catch (error) {
     log.error('Failed to open project:', error)
@@ -343,6 +346,8 @@ ipcMain.handle('project:save', async (_, { filePath, data }: { filePath?: string
 
     log.info(`Saving project: ${targetPath}`)
     await save_project(targetPath!, data)
+    currentProjectFilePath = targetPath!
+    setContextManagerProjectPath(targetPath!)
     const savedAt = new Date().toISOString()
     return { success: true, savedAt, filePath: targetPath }
   } catch (error) {
@@ -362,6 +367,13 @@ ipcMain.handle('project:validate', async (_, { data }: { data: unknown }) => {
     log.error('Validation error:', error)
     return { valid: false, errors: [(error as Error).message] }
   }
+})
+
+/**
+ * Get current project file path
+ */
+ipcMain.handle('project:get-current', async () => {
+  return { success: true, filePath: currentProjectFilePath }
 })
 
 // =============================================================================

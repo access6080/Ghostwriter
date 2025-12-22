@@ -6,19 +6,21 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Sparkles, Save, Play, Info, User, MapPin, Package, BookOpen, Clock, FileText } from 'lucide-react'
+import { Sparkles, Save, Play, Info, User, MapPin, Package, BookOpen, Clock, FileText, Download } from 'lucide-react'
 import Editor from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
+import { SavePresetDialog } from '../components/SavePresetDialog'
 
 interface ComposerEditorProps {
   composer: any
   onSave: (updatedComposer: any) => void
   onRun: (composer: any) => Promise<string>
+  onSaveAsPreset?: (name: string, description: string, resolvedPrompt: string, temperature: number) => Promise<void>
   codexEntries?: any[]
   scenes?: any[]
 }
 
-export function ComposerEditor({ composer, onSave, onRun, codexEntries = [], scenes = [] }: ComposerEditorProps) {
+export function ComposerEditor({ composer, onSave, onRun, onSaveAsPreset, codexEntries = [], scenes = [] }: ComposerEditorProps) {
   const [name, setName] = useState(composer.name || '')
   const [description, setDescription] = useState(composer.description || '')
   const [unifiedPrompt, setUnifiedPrompt] = useState(composer.unifiedPrompt || composer.promptTemplate || '')
@@ -26,6 +28,7 @@ export function ComposerEditor({ composer, onSave, onRun, codexEntries = [], sce
   const [hasChanges, setHasChanges] = useState(false)
   const [isRunning, setIsRunning] = useState(false)
   const [resolvedPrompt, setResolvedPrompt] = useState('')
+  const [showSaveDialog, setShowSaveDialog] = useState(false)
 
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const monacoRef = useRef<typeof import('monaco-editor') | null>(null)
@@ -92,6 +95,12 @@ export function ComposerEditor({ composer, onSave, onRun, codexEntries = [], sce
 
   const handleChange = () => {
     setHasChanges(true)
+  }
+
+  const handleSaveAsPreset = async (presetName: string, presetDescription: string) => {
+    if (!onSaveAsPreset || !resolvedPrompt) return
+
+    await onSaveAsPreset(presetName, presetDescription, resolvedPrompt, temperature)
   }
 
   // Update inline decorations showing scene metadata as comments
@@ -711,6 +720,15 @@ export function ComposerEditor({ composer, onSave, onRun, codexEntries = [], sce
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {resolvedPrompt && onSaveAsPreset && (
+            <button
+              onClick={() => setShowSaveDialog(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-gold-500 hover:bg-gold-600 text-white rounded-md text-sm font-medium transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Save As Preset
+            </button>
+          )}
           <button
             onClick={handleRun}
             disabled={isRunning}
@@ -815,6 +833,13 @@ export function ComposerEditor({ composer, onSave, onRun, codexEntries = [], sce
           </div>
         )}
       </div>
+
+      <SavePresetDialog
+        isOpen={showSaveDialog}
+        onClose={() => setShowSaveDialog(false)}
+        onSave={handleSaveAsPreset}
+        defaultName={name}
+      />
     </div>
   )
 }

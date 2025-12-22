@@ -42,9 +42,11 @@ export default function ContextManager() {
   
   // Data from project
   const [composers, setComposers] = useState<any[]>([])
-  const [generatePresets, setGeneratePresets] = useState<any[]>([])
+  const [generatePresets, setGeneratePresets] = useState<any[]>([]) // This will be replaced by promptPresets
+  const [promptPresets, setPromptPresets] = useState<any[]>([])
   const [codexEntries, setCodexEntries] = useState<any[]>([])
   const [scenes, setScenes] = useState<any[]>([])
+  const [projectFilePath, setProjectFilePath] = useState<string | null>(null)
   
   const [isSaving, setIsSaving] = useState(false)
 
@@ -133,6 +135,12 @@ export default function ContextManager() {
   const loadProjectData = async () => {
     // setIsLoading(true)
     try {
+      // Get project file path from main window
+      const projectInfoResponse = await window.ipcRenderer.invoke('project:get-current')
+      if (projectInfoResponse?.success && projectInfoResponse?.filePath) {
+        setProjectFilePath(projectInfoResponse.filePath)
+      }
+
       // Request project data from main process
       const response = await window.ipcRenderer.invoke('context-manager:get-project-data')
       
@@ -177,6 +185,11 @@ export default function ContextManager() {
         }
         console.log('[Context Manager] Collected scenes:', allScenes)
         setScenes(allScenes)
+
+        // Load prompt presets from configuration
+        const presets = projectData.configuration?.promptPresets || []
+        console.log('[Context Manager] Loaded prompt presets:', presets)
+        setPromptPresets(presets)
       } else {
         console.log('[Context Manager] Failed to load project data:', response?.error || 'Unknown error')
       }
@@ -231,7 +244,7 @@ BEAT:
   }
 
   const handleSelectGeneratePreset = (id: string) => {
-    const preset = generatePresets.find(p => p.id === id)
+    const preset = promptPresets.find(p => p.id === id)
     if (preset) {
       setEditorState({
         mode: 'generate-preset',
@@ -285,19 +298,51 @@ BEAT:
   const handleNewGeneratePreset = () => {
     const newPreset = {
       id: uuidv4(),
-      name: 'New Generate Preset',
+      name: 'New Prompt Preset',
       description: '',
-      finalPrompt: '',
-      sceneId: null,
+      systemTemplate: '', // Using systemTemplate to match PromptPreset schema
+      temperature: 0.7,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
-    setGeneratePresets([...generatePresets, newPreset])
+    setPromptPresets([...promptPresets, newPreset])
     setEditorState({
       mode: 'generate-preset',
       itemId: newPreset.id,
       itemData: newPreset
     })
+  }
+
+  const handleSaveAsPreset = async (name: string, description: string, resolvedPrompt: string, temperature: number) => {
+    if (!contextManagerApi || !projectFilePath) {
+      throw new Error('No project file path available')
+    }
+
+    try {
+      const newPreset = {
+        id: uuidv4(),
+        name,
+        description,
+        systemTemplate: resolvedPrompt,
+        temperature,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+
+      // Create via IPC
+      const result = await contextManagerApi.createPromptPreset(projectFilePath, newPreset)
+      
+      if (result.success) {
+        // Add to local state
+        setPromptPresets([...promptPresets, newPreset])
+        console.log('[Context Manager] Saved preset:', newPreset.name)
+      } else {
+        throw new Error(result.error || 'Failed to save preset')
+      }
+    } catch (error) {
+      console.error('Failed to save preset:', error)
+      throw error
+    }
   }
 
   const handleDeleteComposer = (id: string) => {
@@ -311,15 +356,28 @@ BEAT:
     // TODO: Persist deletion to project file
   }
 
-  const handleDeleteGeneratePreset = (id: string) => {
-    setGeneratePresets(generatePresets.filter(p => p.id !== id))
-    
-    // If currently editing this preset, close editor
-    if (editorState.itemId === id) {
-      setEditorState({ mode: 'none', itemId: null, itemData: null })
+  const handleDeleteGeneratePreset = async (id: string) => {
+    if (!contextManagerApi || !projectFilePath) return
+
+    try {
+      // Delete via IPC
+      const result = await contextManagerApi.deletePromptPreset(projectFilePath, id)
+      
+      if (result.success) {
+        // Remove from local state
+        setPromptPresets(promptPresets.filter(p => p.id !== id))
+        
+        // If currently editing this preset, close editor
+        if (editorState.itemId === id) {
+          setEditorState({ mode: 'none', itemId: null, itemData: null })
+        }
+      } else {
+        throw new Error(result.error || 'Failed to delete preset')
+      }
+    } catch (error) {
+      console.error('Failed to delete preset:', error)
+      alert('Failed to delete preset: ' + (error as Error).message)
     }
-    
-    // TODO: Persist deletion to project file
   }
 
   // Save handlers
@@ -435,7 +493,7 @@ BEAT:
           onDeleteComposer={handleDeleteComposer}
           onDeleteGeneratePreset={handleDeleteGeneratePreset}
           composers={composers}
-          generatePresets={generatePresets}
+          generatePresets={promptPresets}
           codexEntries={codexEntries}
           scenes={scenes}
         />
@@ -465,6 +523,7 @@ BEAT:
                   throw error
                 }
               }}
+              onSaveAsPreset={handleSaveAsPreset}
               codexEntries={codexEntries}
               scenes={scenes}
             />
@@ -474,12 +533,21 @@ BEAT:
             <GeneratePresetEditor
               preset={editorState.itemData}
               scenes={scenes}
-              onSave={(updatedPreset) => {
-                setGeneratePresets(generatePresets.map(p => 
-                  p.id === updatedPreset.id ? updatedPreset : p
-                ))
-                setEditorState(prev => ({ ...prev, itemData: updatedPreset }))
-                // TODO: Persist to project file
+              onSave={async (updatedPreset) => {
+                if (!projectFilePath) {
+                  alert('No project file path available')
+                  return
+                }
+                // Update via IPC
+                const result = await contextManagerApi.updatePromptPreset(projectFilePath, updatedPreset.id, updatedPreset)
+                if (result.success) {
+                  setPromptPresets(promptPresets.map(p => 
+                    p.id === updatedPreset.id ? updatedPreset : p
+                  ))
+                  setEditorState(prev => ({ ...prev, itemData: updatedPreset }))
+                } else {
+                  alert('Failed to save preset: ' + result.error)
+                }
               }}
               onGenerate={async (preset, sceneId) => {
                 // TODO: Implement AI generation
