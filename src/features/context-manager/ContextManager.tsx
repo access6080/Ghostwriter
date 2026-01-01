@@ -381,25 +381,6 @@ BEAT:
   }
 
   // Save handlers
-  const handleSaveContextPackage = async () => {
-    if (!editorState.itemId) return
-    
-    setIsSaving(true)
-    try {
-      // Update in state
-      setContextPackages(contextPackages.map(pkg => 
-        pkg.id === editorState.itemId ? editorState.itemData : pkg
-      ))
-      
-      // TODO: Persist to project file
-      await new Promise(resolve => setTimeout(resolve, 500)) // Simulate save
-    } catch (err) {
-      console.error('Failed to save context package:', err)
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
   const handleSavePromptPreset = async () => {
     if (!editorState.itemId) return
     
@@ -458,6 +439,11 @@ BEAT:
     )
   }
 
+  // Get current scene details if available
+  const currentScene = state?.currentSceneId 
+    ? scenes.find(s => s.id === state.currentSceneId)
+    : null
+
   return (
     <div className="h-screen bg-zinc-950 flex flex-col">
       {/* Header */}
@@ -468,16 +454,58 @@ BEAT:
         <div className="flex items-center gap-3">
           <Sparkles className="w-5 h-5 text-yellow-500" />
           <h1 className="text-sm font-semibold text-zinc-100">Context Manager</h1>
-          {state?.currentSceneId && (
-            <span className="text-xs text-purple-400">• Building Context for Scene</span>
+          <button
+            onClick={async () => {
+              const { runContextBuilderTest } = await import('./test-utils')
+              const testComposer = await runContextBuilderTest()
+              if (testComposer) {
+                // Add to composers list and open in editor
+                setComposers(prev => [...prev, testComposer])
+                setEditorState({
+                  mode: 'composer',
+                  itemId: testComposer.id,
+                  itemData: testComposer
+                })
+              }
+            }}
+            className="ml-4 px-2 py-1 text-xs bg-red-900/50 text-red-200 border border-red-800 rounded hover:bg-red-900 no-drag"
+          >
+            Run Test
+          </button>
+        </div>
+        
+        {/* Current Scene Indicator or Close Button */}
+        <div className="mr-4 no-drag">
+          {currentScene ? (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-purple-500/10 border border-purple-500/20 rounded-md">
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-zinc-500">Scene:</span>
+                <span className="text-purple-400 font-medium">{currentScene.title}</span>
+              </div>
+              <div className="w-px h-3 bg-purple-500/20" />
+              <div className="text-xs text-zinc-600">
+                {currentScene.parentAct && <span>{currentScene.parentAct}</span>}
+                {currentScene.parentAct && currentScene.parentChapter && <span className="mx-1">›</span>}
+                {currentScene.parentChapter && <span>{currentScene.parentChapter}</span>}
+              </div>
+              <button
+                onClick={handleClose}
+                className="ml-2 p-1 hover:bg-purple-500/20 rounded transition-colors"
+                title="Close Context Manager"
+              >
+                <X className="w-3.5 h-3.5 text-zinc-500 hover:text-zinc-300" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={handleClose}
+              className="p-1.5 hover:bg-zinc-800 rounded-md transition-colors"
+              title="Close Context Manager"
+            >
+              <X className="w-4 h-4 text-zinc-400" />
+            </button>
           )}
         </div>
-        <button
-          onClick={handleClose}
-          className="p-1.5 hover:bg-zinc-800 rounded-md transition-colors no-drag mr-4"
-        >
-          <X className="w-4 h-4 text-zinc-400" />
-        </button>
       </div>
 
       {/* Two-Panel Layout */}
@@ -503,6 +531,7 @@ BEAT:
           {editorState.mode === 'composer' && editorState.itemData && (
             <ComposerEditor
               composer={editorState.itemData}
+              currentSceneId={state?.currentSceneId}
               onSave={(updatedComposer) => {
                 setComposers(composers.map(c => 
                   c.id === updatedComposer.id ? updatedComposer : c
@@ -510,20 +539,78 @@ BEAT:
                 setEditorState(prev => ({ ...prev, itemData: updatedComposer }))
                 // TODO: Persist to project file
               }}
-              onRun={async (composer) => {
+              onRun={async (composer, enrich = false) => {
+                console.log('[ContextManager] onRun called')
+                console.log('[ContextManager] Composer:', composer)
+                console.log('[ContextManager] Enrich:', enrich)
+                console.log('[ContextManager] Current scene ID:', state?.currentSceneId)
+                console.log('[ContextManager] contextManagerApi available:', !!contextManagerApi)
+                
                 try {
-                  const result = await contextManagerApi.resolveFunctions(composer.unifiedPrompt)
+                  console.log('[ContextManager] Calling contextManagerApi.resolveFunctions...')
+                  const result = await contextManagerApi.resolveFunctions(
+                    composer.unifiedPrompt,
+                    state?.currentSceneId,
+                    enrich
+                  )
+                  
+                  console.log('[ContextManager] resolveFunctions result:', result)
+                  
                   if (result.success) {
-                    return result.resolvedPrompt
+                    return {
+                      resolvedPrompt: result.resolvedPrompt,
+                      finalEnrichedPrompt: result.finalEnrichedPrompt,
+                      autoGeneratedPackage: result.autoGeneratedPackage,
+                    }
                   } else {
                     throw new Error(result.error || 'Failed to resolve functions')
                   }
                 } catch (error) {
-                  console.error('Failed to resolve composer functions:', error)
+                  console.error('[ContextManager] Failed to resolve composer functions:', error)
                   throw error
                 }
               }}
+              onGenerate={async (enrichedPrompt) => {
+                console.log('[ContextManager] onGenerate called')
+                console.log('[ContextManager] enrichedPrompt length:', enrichedPrompt?.length)
+                console.log('[ContextManager] state?.currentSceneId:', state?.currentSceneId)
+                console.log('[ContextManager] state?.currentProjectId:', state?.currentProjectId)
+                console.log('[ContextManager] contextManagerApi available:', !!contextManagerApi)
+                
+                if (!state?.currentSceneId) {
+                  console.error('[ContextManager] No scene selected for generation')
+                  alert('No scene selected for generation')
+                  return
+                }
+                
+                try {
+                  console.log('[ContextManager] Calling contextManagerApi.generate...')
+                  // Create generation job with enriched prompt
+                  const jobId = await contextManagerApi.generate({
+                    projectId: state.currentProjectId,
+                    sceneId: state.currentSceneId,
+                    userPrompt: enrichedPrompt,
+                    temperature: editorState.itemData.temperature || 0.7,
+                  })
+                  
+                  console.log('[ContextManager] Generation job created, jobId:', jobId)
+                  alert(`Generation started! Job ID: ${jobId}`)
+                } catch (error) {
+                  console.error('[ContextManager] Failed to create generation job:', error)
+                  alert('Failed to start generation: ' + (error as Error).message)
+                }
+              }}
               onSaveAsPreset={handleSaveAsPreset}
+              onSaveAsTemplate={async (contextPackage) => {
+                if (!projectFilePath) {
+                  alert('No project file path available')
+                  return
+                }
+                
+                // Save context package (would need IPC handler)
+                alert('Template saving coming soon! Auto-generated package ready.')
+                console.log('Context package to save:', contextPackage)
+              }}
               codexEntries={codexEntries}
               scenes={scenes}
             />
@@ -533,6 +620,7 @@ BEAT:
             <GeneratePresetEditor
               preset={editorState.itemData}
               scenes={scenes}
+              currentSceneId={state?.currentSceneId}
               onSave={async (updatedPreset) => {
                 if (!projectFilePath) {
                   alert('No project file path available')

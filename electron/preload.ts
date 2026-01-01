@@ -212,8 +212,8 @@ contextBridge.exposeInMainWorld('ghostwriter', {
       ipcRenderer.invoke('context-manager:get-manuscript', projectId),
     
     // Function resolution for unified composer
-    resolveFunctions: (prompt: string) =>
-      ipcRenderer.invoke('context-manager:resolve-composer-functions', { prompt }),
+    resolveFunctions: (prompt: string, sceneId?: string, enrich?: boolean) =>
+      ipcRenderer.invoke('context-manager:resolve-composer-functions', { prompt, sceneId, enrich }),
     
     // Cross-window sync
     notifySceneChange: (projectId: string, sceneId: string) =>

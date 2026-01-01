@@ -37,7 +37,7 @@ export interface ContextManagerState {
   customTemplates: PromptTemplate[]
 }
 
-let contextManagerState: ContextManagerState = {
+const contextManagerState: ContextManagerState = {
   isOpen: false,
   currentProjectId: null,
   currentSceneId: null,
@@ -696,7 +696,7 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
       })
 
       // Start processing in background
-      processGenerationJob(jobId, mainWindow)
+      processGenerationJob(jobId)
 
       return { success: true, jobId }
     } catch (error) {
@@ -773,12 +773,15 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
   })
 
   // ============================================================================
-  // COMPOSER FUNCTION RESOLUTION
+  // COMPOSER FUNCTION RESOLUTION & ENRICHMENT
   // ============================================================================
 
-  ipcMain.handle('context-manager:resolve-composer-functions', async (_event: IpcMainInvokeEvent, payload: { prompt: string }) => {
+  ipcMain.handle('context-manager:resolve-composer-functions', async (
+    _event: IpcMainInvokeEvent, 
+    payload: { prompt: string; sceneId?: string; enrich?: boolean }
+  ) => {
     try {
-      const { prompt } = payload
+      const { prompt, sceneId, enrich = false } = payload
       
       if (!contextManagerState.currentProjectId) {
         return { success: false, error: 'No project file path available' }
@@ -815,9 +818,9 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
 
               if (character) {
                 if (property === 'state') {
-                  resolvedContent = character.notes || 'No current state available.'
+                  resolvedContent = character.description || 'No current state available.'
                 } else {
-                  resolvedContent = `${character.name}\n${character.summary || ''}\n\nDetails:\n${character.content || ''}`
+                  resolvedContent = `${character.name}\n\n${character.description || ''}`
                 }
               } else {
                 resolvedContent = `[Character "${baseName}" not found]`
@@ -897,7 +900,7 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
               )
 
               if (loreEntry) {
-                resolvedContent = `${loreEntry.name}\n${loreEntry.summary || ''}\n\n${loreEntry.content || ''}`
+                resolvedContent = `${loreEntry.name}\n\n${loreEntry.description || ''}`
               } else {
                 resolvedContent = `[Lore entry matching "${topic}" not found]`
               }
@@ -912,7 +915,7 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
               )
 
               if (location) {
-                resolvedContent = `${location.name}\n${location.summary || ''}\n\n${location.content || ''}`
+                resolvedContent = `${location.name}\n\n${location.description || ''}`
               } else {
                 resolvedContent = `[Location "${locationName}" not found]`
               }
@@ -927,9 +930,38 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
               )
 
               if (item) {
-                resolvedContent = `${item.name}\n${item.summary || ''}\n\n${item.content || ''}`
+                resolvedContent = `${item.name}\n\n${item.description || ''}`
               } else {
                 resolvedContent = `[Item "${itemName}" not found]`
+              }
+              break
+            }
+
+            case 'state': {
+              // @state("Entity Name") - Get entity state at current scene
+              const entityName = args.trim().replace(/^["']|["']$/g, '') // Remove quotes
+              const entity = Object.values(project.codex).find(
+                (entry) => entry.name.toLowerCase() === entityName.toLowerCase()
+              )
+
+              if (entity) {
+                // Get state at current scene from timeline
+                let currentState = { ...entity.defaultState }
+                
+                if (contextManagerState.currentSceneId && project.timeline[contextManagerState.currentSceneId]) {
+                  const sceneState = project.timeline[contextManagerState.currentSceneId][entity.id]
+                  if (sceneState) {
+                    currentState = { ...currentState, ...sceneState }
+                  }
+                }
+                
+                const stateStr = Object.entries(currentState)
+                  .map(([key, val]) => `  ${key}: ${JSON.stringify(val)}`)
+                  .join('\n')
+                
+                resolvedContent = `${entity.name} (${entity.type})\n${stateStr || '  No state data'}`
+              } else {
+                resolvedContent = `[Entity "${entityName}" not found]`
               }
               break
             }
@@ -970,6 +1002,55 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
         resolvedPrompt = resolvedPrompt.replace(fullMatch, resolvedContent)
       }
 
+      // If enrichment requested and sceneId provided, run LangGraph workflow
+      if (enrich && sceneId && contextManagerState.currentProjectId) {
+        try {
+          const { enrichComposerPrompt } = await import('../ai/context-enrichment.js')
+          const aiConfig = await getAIConfig()
+          const aiProvider = aiConfig.getActiveProvider()
+          
+          if (!aiProvider) {
+            return {
+              success: true,
+              resolvedPrompt,
+              enrichmentError: 'No AI provider configured',
+            }
+          }
+          
+          const enrichmentResult = await enrichComposerPrompt(
+            resolvedPrompt,
+            sceneId,
+            contextManagerState.currentProjectId,
+            aiProvider,
+            'gpt-4o-mini'
+          )
+          
+          if (enrichmentResult.success) {
+            return {
+              success: true,
+              resolvedPrompt,
+              finalEnrichedPrompt: enrichmentResult.finalEnrichedPrompt,
+              autoGeneratedPackage: enrichmentResult.autoGeneratedPackage,
+            }
+          } else {
+            // Fallback to just resolved prompt if enrichment fails
+            return {
+              success: true,
+              resolvedPrompt,
+              enrichmentError: enrichmentResult.error,
+            }
+          }
+        } catch (enrichError) {
+          console.error('Enrichment error:', enrichError)
+          // Fallback to just resolved prompt
+          return {
+            success: true,
+            resolvedPrompt,
+            enrichmentError: String(enrichError),
+          }
+        }
+      }
+
       return { success: true, resolvedPrompt }
     } catch (error) {
       console.error('Failed to resolve composer functions:', error)
@@ -981,7 +1062,7 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
 /**
  * Process a generation job
  */
-async function processGenerationJob(jobId: string, mainWindow: BrowserWindow) {
+async function processGenerationJob(jobId: string) {
   const queue = getGenerationQueue()
   const job = queue.getJob(jobId)
   
@@ -1043,27 +1124,40 @@ async function processGenerationJob(jobId: string, mainWindow: BrowserWindow) {
 
     // Get AI provider
     const aiConfig = await getAIConfig()
-    const provider = await aiConfig.getProvider()
+    const settings = aiConfig.getSettings()
+    const provider = aiConfig.getProvider(settings.activeProvider)
 
-    // Generate
+    if (!provider) {
+      throw new Error('AI provider not configured')
+    }
+
+    // Generate with streaming
     let fullOutput = ''
-    const result = await provider.complete({
-      messages: [{ role: 'user', content: systemPrompt }],
-      temperature: job.temperature,
-      maxTokens: job.maxTokens,
-      stream: true,
-      onChunk: (chunk: string) => {
-        fullOutput += chunk
-        sendToContextManager('context-manager:generation-progress', {
-          jobId,
-          chunk,
-        })
+    let totalTokens = 0
+    
+    await provider.stream(
+      {
+        model: settings.providers[settings.activeProvider].model,
+        messages: [{ role: 'user', content: systemPrompt }],
+        temperature: job.temperature,
+        maxTokens: job.maxTokens,
       },
-      abortSignal: abortController.signal,
-    })
+      (chunk) => {
+        if (!chunk.done) {
+          fullOutput += chunk.content
+          sendToContextManager('context-manager:generation-progress', {
+            jobId,
+            chunk: chunk.content,
+          })
+        }
+      }
+    )
+    
+    // Estimate tokens since we don't have exact count from streaming
+    totalTokens = Math.ceil((systemPrompt.length + fullOutput.length) / 4)
 
     // Complete
-    queue.complete(jobId, fullOutput, result.usage?.totalTokens)
+    queue.complete(jobId, fullOutput, totalTokens)
     sendToContextManager('context-manager:generation-complete', {
       jobId,
       output: fullOutput,

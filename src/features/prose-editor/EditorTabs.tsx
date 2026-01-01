@@ -54,7 +54,7 @@ export function EditorTabs() {
   }
 
   return (
-    <div className="flex items-center bg-gray-950 border-b border-gray-800 overflow-x-auto">
+    <div className="flex items-center bg-[#09090B] border-b border-zinc-800/50 overflow-x-auto backdrop-blur-sm">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
         const isDescription = tab.contentType === 'description'
@@ -62,14 +62,14 @@ export function EditorTabs() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-2 text-sm border-r border-gray-800 min-w-[120px] max-w-[200px] transition-colors ${
+            className={`flex items-center gap-2 px-4 py-2 text-sm border-r border-zinc-800/30 min-w-[120px] max-w-[200px] transition-all ${
               isActive
                 ? isDescription
-                  ? 'bg-purple-950/30 text-white border-t-2 border-t-purple-500/50'
-                  : 'bg-gray-900 text-white'
+                  ? 'bg-purple-500/10 text-white border-t-2 border-t-purple-500/50 backdrop-blur-md'
+                  : 'bg-zinc-900/50 text-white border-t-2 border-t-gold-500/50 backdrop-blur-md'
                 : isDescription
-                ? 'bg-purple-950/10 text-gray-400 hover:bg-purple-950/20 hover:text-gray-200'
-                : 'bg-gray-950 text-gray-400 hover:bg-gray-900 hover:text-gray-200'
+                ? 'bg-transparent text-zinc-500 hover:bg-purple-500/5 hover:text-zinc-300'
+                : 'bg-transparent text-zinc-500 hover:bg-zinc-900/30 hover:text-zinc-300'
             }`}
           >
             <span className={getTabColor(tab.nodeType, tab.contentType)}>{getTabIcon(tab.nodeType, tab.contentType)}</span>

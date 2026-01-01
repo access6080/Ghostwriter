@@ -3,7 +3,7 @@
  * Edit all fields of a codex entry in an editor-style interface
  */
 
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { BookOpen, Save, User, MapPin, Package, Sparkles } from 'lucide-react'
 
 interface CodexEntryEditorProps {
@@ -29,7 +29,7 @@ export function CodexEntryEditor({ entry, onSave }: CodexEntryEditorProps) {
       ...entry,
       name,
       description,
-      aliases: aliases.split(',').map(a => a.trim()).filter(Boolean),
+      aliases: aliases.split(',').map((a: string) => a.trim()).filter(Boolean),
       updatedAt: new Date().toISOString(),
     }
     onSave(updatedEntry)
@@ -68,7 +68,7 @@ export function CodexEntryEditor({ entry, onSave }: CodexEntryEditorProps) {
   return (
     <div className="h-full flex flex-col bg-zinc-900">
       {/* Header */}
-      <div className="flex-shrink-0 px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+      <div className="shrink-0 px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           {getTypeIcon()}
           <div>

@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react'
 import { ScrollText, Save, ChevronRight } from 'lucide-react'
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ScenePreviewEditorProps {
   scene: any
   onSave: (updatedScene: any) => void
@@ -39,7 +40,7 @@ export function ScenePreviewEditor({ scene, onSave }: ScenePreviewEditorProps) {
   return (
     <div className="h-full flex flex-col bg-zinc-900">
       {/* Header */}
-      <div className="flex-shrink-0 px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+      <div className="shrink-0 px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <ScrollText className="w-5 h-5 text-blue-400" />
           <div>

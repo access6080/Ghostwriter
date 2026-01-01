@@ -109,7 +109,7 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     // Manuscript access
     getManuscript: (projectId) => electron.ipcRenderer.invoke("context-manager:get-manuscript", projectId),
     // Function resolution for unified composer
-    resolveFunctions: (prompt) => electron.ipcRenderer.invoke("context-manager:resolve-composer-functions", { prompt }),
+    resolveFunctions: (prompt, sceneId, enrich) => electron.ipcRenderer.invoke("context-manager:resolve-composer-functions", { prompt, sceneId, enrich }),
     // Cross-window sync
     notifySceneChange: (projectId, sceneId) => electron.ipcRenderer.invoke("context-manager:notify-scene-change", { projectId, sceneId }),
     notifyProjectClose: () => electron.ipcRenderer.invoke("context-manager:notify-project-close"),
