@@ -119,7 +119,7 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     editable: !isReadOnly,
     editorProps: {
       attributes: {
-        class: `prose prose-invert max-w-none focus:outline-none min-h-[500px] p-4 ${isReadOnly ? 'cursor-default' : ''
+        class: `prose prose-invert max-w-none focus:outline-none p-4 ${isReadOnly ? 'cursor-default' : ''
           }`,
       },
     },
@@ -253,15 +253,6 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
     }
   }
 
-  const handleInsertProse = (prose: string) => {
-    if (editor && !isReadOnly) {
-      // Insert at cursor position or append
-      editor.chain().focus().insertContent(`<p>${prose}</p>`).run()
-      // Save immediately
-      saveContent(editor.getHTML())
-    }
-  }
-
   // Handle toolbar visibility with mouse tracking
   const handleMouseMove = (e: React.MouseEvent) => {
     if (isReadOnly) return
@@ -290,19 +281,19 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
 
   return (
     <div
-      className="h-full flex flex-col bg-transparent relative"
+      className="h-full flex flex-col bg-transparent relative overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
       {/* Header with title and status */}
-      <div className="px-6 py-4 border-b border-gray-800/50 flex items-center justify-between">
+      <div className="shrink-0 px-6 py-4 border-b border-gray-800/50 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div>
             <h2 className="text-xl font-semibold text-white">{node.title}</h2>
             <p className="text-xs text-gray-500 mt-1">{getNodeTypeLabel()}</p>
           </div>
           {/* Description Button - Only show for scenes */}
-          {nodeType === 'scene' && (
+          {nodeType !== 'scene' && (
             <button
               onClick={handleOpenDescription}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/20 hover:border-purple-500/30 transition-all"
@@ -339,16 +330,18 @@ export function SceneEditor({ nodeId, nodeType }: SceneEditorProps) {
 
       {/* Read-only banner for combined views */}
       {isReadOnly && (
-        <div className="px-4 py-2 bg-gray-800/50 border-b border-gray-700/50 text-xs text-gray-400 flex items-center gap-2">
+        <div className="shrink-0 px-4 py-2 bg-gray-800/50 border-b border-gray-700/50 text-xs text-gray-400 flex items-center gap-2">
           <Lock className="w-3.5 h-3.5" />
           <span>Combined view - To edit, open individual scenes from the beat sheet</span>
         </div>
       )}
 
       {/* Editor - Centered with breathing room */}
-      <div className="flex-1 overflow-y-auto flex justify-center relative">
-        <div className="w-full max-w-4xl px-8">
-          <EditorContent editor={editor} />
+      <div className="flex-1 min-h-0 relative">
+        <div className="absolute inset-0 overflow-y-auto">
+          <div className="w-full max-w-4xl mx-auto px-8 py-6">
+            <EditorContent editor={editor} className="min-h-full" />
+          </div>
         </div>
 
         {/* AI Generate Floating Action Button */}

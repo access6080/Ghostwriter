@@ -57,10 +57,6 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     complete: (options) => electron.ipcRenderer.invoke("ai:complete", options),
     resetUsage: () => electron.ipcRenderer.invoke("ai:reset-usage"),
     // AI Generation (Phase 10)
-    generateProse: (options) => electron.ipcRenderer.invoke("ai:generate-prose", options),
-    cancelGeneration: (sceneId) => electron.ipcRenderer.invoke("ai:cancel-generation", { sceneId }),
-    getContextPreview: (options) => electron.ipcRenderer.invoke("ai:get-context-preview", options),
-    analyzeStateChanges: (options) => electron.ipcRenderer.invoke("ai:analyze-state-changes", options),
     // Listen for generation progress
     onGenerationProgress: (callback) => {
       const listener = (_event, progress) => callback(progress);
@@ -97,6 +93,8 @@ electron.contextBridge.exposeInMainWorld("ghostwriter", {
     createPromptPreset: (projectId, presetData) => electron.ipcRenderer.invoke("context-manager:create-prompt-preset", { projectId, preset: presetData }),
     updatePromptPreset: (projectId, presetId, updates) => electron.ipcRenderer.invoke("context-manager:update-prompt-preset", { projectId, presetId, updates }),
     deletePromptPreset: (projectId, presetId) => electron.ipcRenderer.invoke("context-manager:delete-prompt-preset", { projectId, presetId }),
+    updateCodexEntry: (projectId, entry) => electron.ipcRenderer.invoke("context-manager:update-codex-entry", { projectId, entry }),
+    updateScene: (projectId, sceneId, updates) => electron.ipcRenderer.invoke("context-manager:update-scene", { projectId, sceneId, updates }),
     setProjectDefaults: (projectId, defaults) => electron.ipcRenderer.invoke("context-manager:set-project-defaults", { projectId, ...defaults }),
     assignSceneConfig: (projectId, sceneId, config) => electron.ipcRenderer.invoke("context-manager:assign-scene-config", { projectId, sceneId, ...config }),
     getSceneConfig: (projectId, sceneId) => electron.ipcRenderer.invoke("context-manager:get-scene-config", { projectId, sceneId }),

@@ -88,29 +88,6 @@ contextBridge.exposeInMainWorld('ghostwriter', {
     resetUsage: () =>
       ipcRenderer.invoke('ai:reset-usage'),
     // AI Generation (Phase 10)
-    generateProse: (options: {
-      projectId: string
-      sceneId: string
-      beat?: string
-      userPrompt?: string
-      temperature?: number
-      maxTokens?: number
-    }) =>
-      ipcRenderer.invoke('ai:generate-prose', options),
-    cancelGeneration: (sceneId: string) =>
-      ipcRenderer.invoke('ai:cancel-generation', { sceneId }),
-    getContextPreview: (options: {
-      projectId: string
-      sceneId: string
-      beat?: string
-    }) =>
-      ipcRenderer.invoke('ai:get-context-preview', options),
-    analyzeStateChanges: (options: {
-      projectId: string
-      sceneId: string
-      prose: string
-    }) =>
-      ipcRenderer.invoke('ai:analyze-state-changes', options),
     // Listen for generation progress
     onGenerationProgress: (callback: (progress: any) => void) => {
       const listener = (_event: any, progress: any) => callback(progress)
@@ -179,6 +156,10 @@ contextBridge.exposeInMainWorld('ghostwriter', {
       ipcRenderer.invoke('context-manager:update-prompt-preset', { projectId, presetId, updates }),
     deletePromptPreset: (projectId: string, presetId: string) =>
       ipcRenderer.invoke('context-manager:delete-prompt-preset', { projectId, presetId }),
+    updateCodexEntry: (projectId: string, entry: any) =>
+      ipcRenderer.invoke('context-manager:update-codex-entry', { projectId, entry }),
+    updateScene: (projectId: string, sceneId: string, updates: any) =>
+      ipcRenderer.invoke('context-manager:update-scene', { projectId, sceneId, updates }),
     setProjectDefaults: (projectId: string, defaults: { defaultContextRef?: string; defaultPromptRef?: string }) =>
       ipcRenderer.invoke('context-manager:set-project-defaults', { projectId, ...defaults }),
     assignSceneConfig: (projectId: string, sceneId: string, config: { contextPackageRef?: string | null; promptPresetRef?: string | null }) =>

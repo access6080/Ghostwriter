@@ -49,23 +49,11 @@ interface ConfigurationPanelProps {
   projectId: string | null
 }
 
-const TEMPLATE_VARIABLES = [
-  { var: '{{CONTEXT_BLOCK}}', desc: 'Full context block (entities, lore, previous scenes)' },
-  { var: '{{USER_BEAT}}', desc: 'Scene beat/summary from manuscript' },
-  { var: '{{SCENE_NAME}}', desc: 'Current scene title' },
-  { var: '{{SCENE_ORDER}}', desc: 'Scene number in manuscript' },
-  { var: '{{BOOK_NAME}}', desc: 'Book/project title' },
-  { var: '{{ACT_NAME}}', desc: 'Current act title' },
-  { var: '{{CHAPTER_NAME}}', desc: 'Current chapter title' },
-  { var: '{{USER_NOTES}}', desc: 'User prompt/notes' },
-]
-
 export default function ConfigurationPanel({ projectId }: ConfigurationPanelProps) {
   const [configuration, setConfiguration] = useState<Configuration | null>(null)
   const [editMode, setEditMode] = useState<EditMode>('context')
   const [selectedItem, setSelectedItem] = useState<EditItem>(null)
   const [editingItem, setEditingItem] = useState<EditItem>(null)
-  const [showVariablesGuide, setShowVariablesGuide] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
@@ -525,40 +513,9 @@ BEAT:
                 {editMode === 'prompt' && (
                   <>
                     <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="block text-sm font-medium text-gray-300">
-                          System Template *
-                        </label>
-                        <button
-                          onClick={() => setShowVariablesGuide(!showVariablesGuide)}
-                          className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1"
-                        >
-                          <Info className="w-3 h-3" />
-                          {showVariablesGuide ? 'Hide' : 'Show'} Variables
-                        </button>
-                      </div>
-
-                      <AnimatePresence>
-                        {showVariablesGuide && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            className="mb-3 p-3 bg-gray-800/50 border border-gray-700 rounded-lg overflow-hidden"
-                          >
-                            <p className="text-xs text-gray-400 mb-2">Available variables:</p>
-                            <div className="space-y-1">
-                              {TEMPLATE_VARIABLES.map((v) => (
-                                <div key={v.var} className="flex gap-2 text-xs">
-                                  <code className="text-blue-400 font-mono">{v.var}</code>
-                                  <span className="text-gray-500">-</span>
-                                  <span className="text-gray-400">{v.desc}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        System Template *
+                      </label>
 
                       <textarea
                         value={(editingItem as PromptPreset).systemTemplate}

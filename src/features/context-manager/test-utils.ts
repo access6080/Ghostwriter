@@ -38,9 +38,8 @@ Expand the following beat into a vivid scene that maintains continuity with prev
 BEAT:
 @beat(current)`,
       temperature: 0.7,
-      autoEnrich: true,
-      includeState: true,
-      includeLore: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     }
 
     console.log('Test composer created:', testComposer)

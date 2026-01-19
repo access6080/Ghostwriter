@@ -54,7 +54,7 @@ export function EditorTabs() {
   }
 
   return (
-    <div className="flex items-center bg-[#09090B] border-b border-zinc-800/50 overflow-x-auto backdrop-blur-sm">
+    <div className="shrink-0 flex items-center bg-[#09090B] border-b border-zinc-800/50 overflow-x-auto backdrop-blur-sm">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
         const isDescription = tab.contentType === 'description'

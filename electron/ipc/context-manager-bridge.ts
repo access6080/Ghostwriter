@@ -17,14 +17,6 @@ import { load_project, save_project } from '../project/index.js'
 import type { ContextPackage, PromptPreset, ManuscriptNode } from '../project/types.js'
 import { findNodeById } from '../project/types.js'
 import { resolveSceneConfig } from '../ai/resolver.js'
-import type { PromptTemplate, TemplateContext } from '../ai/prompt-templates.js'
-import {
-  BUILT_IN_TEMPLATES,
-  compileTemplate,
-  validateTemplate,
-  getTemplate,
-  getTemplatesByCategory,
-} from '../ai/prompt-templates.js'
 import { getGenerationQueue } from '../ai/generation-queue.js'
 import type { JobType } from '../ai/generation-queue.js'
 import { getAIConfig } from '../ai/config.js'
@@ -33,16 +25,12 @@ export interface ContextManagerState {
   isOpen: boolean
   currentProjectId: string | null // This will be the file path
   currentSceneId: string | null
-  selectedTemplateId: string | null
-  customTemplates: PromptTemplate[]
 }
 
 const contextManagerState: ContextManagerState = {
   isOpen: false,
   currentProjectId: null,
   currentSceneId: null,
-  selectedTemplateId: null,
-  customTemplates: [],
 }
 
 /**
@@ -156,98 +144,6 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
       console.error('Failed to get project data:', error)
       return { success: false, error: String(error) }
     }
-  })
-
-  // ============================================================================
-  // TEMPLATE MANAGEMENT
-  // ============================================================================
-
-  ipcMain.handle('context-manager:get-templates', async (_event: IpcMainInvokeEvent, category?: PromptTemplate['category']) => {
-    if (category) {
-      return getTemplatesByCategory(category, contextManagerState.customTemplates)
-    }
-    return [...BUILT_IN_TEMPLATES, ...contextManagerState.customTemplates]
-  })
-
-  ipcMain.handle('context-manager:get-template', async (_event: IpcMainInvokeEvent, templateId: string) => {
-    return getTemplate(templateId, contextManagerState.customTemplates)
-  })
-
-  ipcMain.handle('context-manager:create-template', async (_event: IpcMainInvokeEvent, template: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newTemplate: PromptTemplate = {
-      ...template,
-      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      isBuiltIn: false,
-    }
-
-    const validation = validateTemplate(newTemplate)
-    if (!validation.valid) {
-      return { success: false, errors: validation.errors }
-    }
-
-    contextManagerState.customTemplates.push(newTemplate)
-    
-    // Notify all windows
-    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
-    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
-
-    return { success: true, template: newTemplate }
-  })
-
-  ipcMain.handle('context-manager:update-template', async (_event: IpcMainInvokeEvent, templateId: string, updates: Partial<PromptTemplate>) => {
-    const templateIndex = contextManagerState.customTemplates.findIndex(t => t.id === templateId)
-    
-    if (templateIndex === -1) {
-      return { success: false, error: 'Template not found or is built-in' }
-    }
-
-    const updatedTemplate: PromptTemplate = {
-      ...contextManagerState.customTemplates[templateIndex],
-      ...updates,
-      id: templateId, // Don't allow ID changes
-      updatedAt: new Date().toISOString(),
-      isBuiltIn: false, // Don't allow changing to built-in
-    }
-
-    const validation = validateTemplate(updatedTemplate)
-    if (!validation.valid) {
-      return { success: false, errors: validation.errors }
-    }
-
-    contextManagerState.customTemplates[templateIndex] = updatedTemplate
-
-    // Notify all windows
-    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
-    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
-
-    return { success: true, template: updatedTemplate }
-  })
-
-  ipcMain.handle('context-manager:delete-template', async (_event: IpcMainInvokeEvent, templateId: string) => {
-    const template = contextManagerState.customTemplates.find(t => t.id === templateId)
-    
-    if (!template) {
-      return { success: false, error: 'Template not found or is built-in' }
-    }
-
-    contextManagerState.customTemplates = contextManagerState.customTemplates.filter(t => t.id !== templateId)
-
-    // Notify all windows
-    sendToContextManager('context-manager:templates-updated', contextManagerState.customTemplates)
-    mainWindow.webContents.send('context-manager:templates-updated', contextManagerState.customTemplates)
-
-    return { success: true }
-  })
-
-  ipcMain.handle('context-manager:select-template', async (_event: IpcMainInvokeEvent, templateId: string | null) => {
-    contextManagerState.selectedTemplateId = templateId
-
-    // Notify Context Manager window
-    sendToContextManager('context-manager:state-update', contextManagerState)
-
-    return { success: true }
   })
 
   // ============================================================================
@@ -466,6 +362,75 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
     }
   })
 
+  // Update codex entry
+  ipcMain.handle('context-manager:update-codex-entry', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    entry: any // CodexEntry
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      // Update the codex entry
+      if (!project.codex[options.entry.id]) {
+        return { success: false, error: 'Codex entry not found' }
+      }
+      
+      project.codex[options.entry.id] = {
+        ...options.entry,
+        updatedAt: new Date().toISOString(),
+      }
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:codex-updated', project.codex)
+
+      return { success: true }
+    } catch (error) {
+      console.error('Failed to update codex entry:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  // Update scene
+  ipcMain.handle('context-manager:update-scene', async (_event: IpcMainInvokeEvent, options: {
+    projectId: string
+    sceneId: string
+    updates: {
+      title?: string
+      beat?: string
+      description?: string
+      contextPackageRef?: string
+      promptPresetRef?: string
+    }
+  }) => {
+    try {
+      const project = await load_project(options.projectId)
+      
+      // Find the scene node
+      const scene = findNodeById(project.manuscript, options.sceneId)
+      if (!scene || scene.type !== 'scene') {
+        return { success: false, error: 'Scene not found' }
+      }
+      
+      // Apply updates
+      Object.assign(scene, {
+        ...options.updates,
+        updatedAt: new Date().toISOString(),
+      })
+
+      await save_project(options.projectId, project)
+
+      // Notify all windows
+      sendToContextManager('context-manager:manuscript-updated', project.manuscript)
+
+      return { success: true }
+    } catch (error) {
+      console.error('Failed to update scene:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
   // Set project defaults
   ipcMain.handle('context-manager:set-project-defaults', async (_event: IpcMainInvokeEvent, options: {
     projectId: string
@@ -599,7 +564,6 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
     projectId: string
     sceneId: string
     beat?: string
-    templateId?: string
   }) => {
     try {
       // Load project
@@ -628,36 +592,12 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
         throw new Error('Failed to build scene context')
       }
 
-      // Prepare template context
-      const templateContext: TemplateContext = {
-        scene_name: sceneContext.sceneName,
-        scene_beat: sceneContext.beat,
-        scene_hierarchy: `Act ${sceneContext.actName || 'Unknown'} → Chapter ${sceneContext.chapterName || 'Unknown'} → Scene ${sceneContext.sceneOrder}/${sceneContext.totalScenes}`,
-        entity_states: sceneContext.entityStates,
-        previous_scenes: sceneContext.previousScenes,
-        relevant_lore: sceneContext.relevantLore,
-        act_name: sceneContext.actName,
-        chapter_name: sceneContext.chapterName,
-        book_name: project.manifest.title,
-      }
-
-      let compiledPrompt = ''
-      
-      if (options.templateId) {
-        // Use selected template
-        const template = getTemplate(options.templateId, contextManagerState.customTemplates)
-        if (template) {
-          compiledPrompt = compileTemplate(template.template, templateContext)
-        }
-      } else {
-        // Use default formatting
-        compiledPrompt = formatContextAsPrompt(sceneContext)
-      }
+      // Use default formatting for preview
+      const compiledPrompt = formatContextAsPrompt(sceneContext)
 
       return {
         success: true,
         context: sceneContext,
-        templateContext,
         compiledPrompt,
       }
     } catch (error) {
@@ -677,30 +617,58 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
     projectId: string
     sceneId: string
     type: JobType
-    templateId?: string
     userPrompt?: string
     temperature?: number
     maxTokens?: number
     existingProse?: string
   }) => {
     try {
+      // Validate AI provider configuration before enqueuing
+      const aiConfig = await getAIConfig()
+      const settings = aiConfig.getSettings()
+      const provider = aiConfig.getProvider(settings.activeProvider)
+
+      if (!provider) {
+        console.error('[context-manager:generate] No AI provider configured')
+        return { success: false, error: 'No AI provider configured. Please set up an AI provider in settings.' }
+      }
+
+      // Check if provider has API key (for providers that require one)
+      const providerSettings = settings.providers[settings.activeProvider]
+      if (!providerSettings?.apiKey || providerSettings.apiKey.trim() === '') {
+        console.error('[context-manager:generate] No API key configured for provider:', settings.activeProvider)
+        return { 
+          success: false, 
+          error: `No API key configured for ${settings.activeProvider}. Please add your API key in AI settings.` 
+        }
+      }
+
+      // Validate prompt
+      if (!options.userPrompt || options.userPrompt.trim().length === 0) {
+        console.error('[context-manager:generate] No prompt provided')
+        return { success: false, error: 'No prompt provided for generation' }
+      }
+
+      console.log('[context-manager:generate] Validation passed, enqueuing job')
+      
       const jobId = queue.enqueue({
         projectId: options.projectId,
         sceneId: options.sceneId,
         type: options.type,
-        templateId: options.templateId,
         userPrompt: options.userPrompt,
         temperature: options.temperature || 0.7,
         maxTokens: options.maxTokens || 2000,
         existingProse: options.existingProse,
       })
 
+      console.log('[context-manager:generate] Job enqueued with ID:', jobId)
+      
       // Start processing in background
       processGenerationJob(jobId)
 
       return { success: true, jobId }
     } catch (error) {
-      console.error('Failed to start generation:', error)
+      console.error('[context-manager:generate] Failed to start generation:', error)
       return { success: false, error: String(error) }
     }
   })
@@ -985,6 +953,47 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
               break
             }
 
+            case 'description': {
+              // @description() - Get hierarchical descriptions (Book -> Act -> Chapter)
+              // Does NOT include scene descriptions (scenes use beat instead)
+              if (!contextManagerState.currentSceneId) {
+                resolvedContent = '[No current scene set - cannot resolve descriptions]'
+                break
+              }
+
+              // Find the current scene and walk up the tree
+              const hierarchyPath: ManuscriptNode[] = []
+              
+              const findSceneWithPath = (nodes: ManuscriptNode[], targetId: string, path: ManuscriptNode[]): boolean => {
+                for (const node of nodes) {
+                  const newPath = [...path, node]
+                  if (node.id === targetId) {
+                    hierarchyPath.push(...newPath)
+                    return true
+                  }
+                  if (node.children && findSceneWithPath(node.children, targetId, newPath)) {
+                    return true
+                  }
+                }
+                return false
+              }
+
+              findSceneWithPath(project.manuscript, contextManagerState.currentSceneId, [])
+
+              // Collect descriptions from Book -> Act -> Chapter (exclude Scene)
+              const descriptions: string[] = []
+              for (const node of hierarchyPath) {
+                if (node.type !== 'scene' && node.description) {
+                  descriptions.push(`${node.type.toUpperCase()}: ${node.title}\n${node.description}`)
+                }
+              }
+
+              resolvedContent = descriptions.length > 0 
+                ? descriptions.join('\n\n')
+                : '[No hierarchical descriptions found]'
+              break
+            }
+
             case 'summarize':
             case 'timeline':
               // These would require more complex implementation
@@ -1063,77 +1072,62 @@ export function initContextManagerBridge(mainWindow: BrowserWindow, devServerUrl
  * Process a generation job
  */
 async function processGenerationJob(jobId: string) {
+  console.log('[processGenerationJob] Starting job:', jobId)
   const queue = getGenerationQueue()
   const job = queue.getJob(jobId)
   
-  if (!job) return
+  if (!job) {
+    console.error('[processGenerationJob] Job not found:', jobId)
+    return
+  }
+
+  console.log('[processGenerationJob] Job details:', {
+    type: job.type,
+    sceneId: job.sceneId,
+    promptLength: job.userPrompt?.length,
+    temperature: job.temperature,
+    maxTokens: job.maxTokens,
+  })
 
   const abortController = new AbortController()
   queue.start(jobId, abortController)
 
   try {
-    // Load project
-    const project = await load_project(job.projectId)
-
-    // Get scene node and resolve configuration
-    const sceneNode = findNodeById(project.manuscript, job.sceneId) as ManuscriptNode
-    if (!sceneNode || sceneNode.type !== 'scene') {
-      throw new Error('Scene not found')
+    // Validate that we have a pre-compiled prompt
+    if (!job.userPrompt || job.userPrompt.trim().length === 0) {
+      throw new Error('No prompt provided for generation')
     }
 
-    const resolvedConfig = resolveSceneConfig(sceneNode, project)
+    console.log('[processGenerationJob] Prompt validated, getting AI provider')
 
-    // Build context with resolved context package
-    const context = await buildSceneContext(
-      project,
-      {
-        sceneId: job.sceneId,
-      },
-      resolvedConfig.contextConfig, // Use resolved context package
-      [] // Lore will be searched separately if needed
-    )
-
-    if (!context) {
-      throw new Error('Failed to build scene context')
-    }
-
-    // Get template (use job template or fall back to default)
-    const template = job.templateId 
-      ? getTemplate(job.templateId)
-      : getTemplate('prose-generation-default')
-
-    if (!template) {
-      throw new Error('Template not found')
-    }
-
-    // Compile template
-    const templateContext: TemplateContext = {
-      scene_name: context.sceneName,
-      scene_beat: context.beat,
-      scene_hierarchy: `${context.actName || 'Unknown'} → ${context.chapterName || 'Unknown'} → Scene ${context.sceneOrder}/${context.totalScenes}`,
-      entity_states: context.entityStates,
-      previous_scenes: context.previousScenes,
-      relevant_lore: context.relevantLore,
-      act_name: context.actName,
-      chapter_name: context.chapterName,
-      book_name: project.manifest.title,
-      user_notes: job.userPrompt,
-    }
-
-    const systemPrompt = compileTemplate(template.template, templateContext)
+    // Use the pre-compiled prompt directly as the system prompt
+    const systemPrompt = job.userPrompt
 
     // Get AI provider
     const aiConfig = await getAIConfig()
     const settings = aiConfig.getSettings()
+    console.log('[processGenerationJob] Active provider:', settings.activeProvider)
+    
     const provider = aiConfig.getProvider(settings.activeProvider)
 
     if (!provider) {
+      console.error('[processGenerationJob] AI provider not configured')
       throw new Error('AI provider not configured')
     }
+
+    const providerSettings = settings.providers[settings.activeProvider]
+    if (!providerSettings?.apiKey || providerSettings.apiKey.trim() === '') {
+      console.error('[processGenerationJob] No API key for provider:', settings.activeProvider)
+      throw new Error(`No API key configured for ${settings.activeProvider}`)
+    }
+
+    console.log('[processGenerationJob] Provider validated, starting generation')
 
     // Generate with streaming
     let fullOutput = ''
     let totalTokens = 0
+    
+    console.log('[processGenerationJob] Starting stream with model:', settings.providers[settings.activeProvider].model)
     
     await provider.stream(
       {
@@ -1153,25 +1147,34 @@ async function processGenerationJob(jobId: string) {
       }
     )
     
+    console.log('[processGenerationJob] Stream completed, output length:', fullOutput.length)
+    
     // Estimate tokens since we don't have exact count from streaming
     totalTokens = Math.ceil((systemPrompt.length + fullOutput.length) / 4)
 
     // Complete
     queue.complete(jobId, fullOutput, totalTokens)
+    console.log('[processGenerationJob] Job completed successfully:', jobId)
     sendToContextManager('context-manager:generation-complete', {
       jobId,
       output: fullOutput,
     })
   } catch (error) {
+    console.error('[processGenerationJob] Job failed:', jobId, error)
+    
     if (error instanceof Error && error.name === 'AbortError') {
+      console.log('[processGenerationJob] Job was cancelled:', jobId)
       // Already handled by queue.cancel()
       return
     }
     
-    queue.error(jobId, String(error))
+    const errorMessage = error instanceof Error ? error.message : String(error)
+    console.error('[processGenerationJob] Error message:', errorMessage)
+    
+    queue.error(jobId, errorMessage)
     sendToContextManager('context-manager:generation-error', {
       jobId,
-      error: String(error),
+      error: errorMessage,
     })
   }
 }

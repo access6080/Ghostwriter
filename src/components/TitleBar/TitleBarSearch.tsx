@@ -3,6 +3,9 @@ import { Search, X, Loader2 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useProjectStore } from '../../stores/project'
 import type { CodexEntry } from '../../../electron/project/types'
+import { useDialogStore } from '../../stores/dialog'
+
+
 
 interface SearchResult {
   entityId: string
@@ -24,6 +27,7 @@ export function TitleBarSearch({ isOpen, onClose }: TitleBarSearchProps) {
   const [loading, setLoading] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { openEditEntityDialog } = useDialogStore()
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -46,10 +50,11 @@ export function TitleBarSearch({ isOpen, onClose }: TitleBarSearchProps) {
     const entry = Object.values(currentProject.codex).find((e: CodexEntry) => e.id === entityId)
     if (entry) {
       // TODO: Open entity details or highlight in codex
+      openEditEntityDialog(entry)
       console.log('Selected entity:', entry)
     }
     onClose()
-  }, [currentProject, onClose])
+  }, [currentProject, onClose, openEditEntityDialog])
 
   // Keyboard navigation
   useEffect(() => {

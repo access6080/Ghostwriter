@@ -9,6 +9,7 @@ import type {
   EntityState,
   NodeType,
 } from '../../electron/project/types'
+import { getVectorDbSettings } from '../features/settings/GeneralSettings'
 
 interface ProjectState {
   // Current project data
@@ -120,12 +121,23 @@ export const useProjectStore = create<ProjectState>()(
       try {
         const result = await window.ghostwriter.project.open(filePath)
         if (result.success && result.data) {
+          const projectPath = result.filePath || null
           set((state) => {
             state.currentProject = result.data!
-            state.filePath = result.filePath || null
+            state.filePath = projectPath
             state.isDirty = false
             state.lastSaved = result.data!.manifest.lastSavedAt
           })
+
+          // Auto-index on load if enabled
+          const settings = getVectorDbSettings()
+          if (settings.autoIndexMode === 'on-load' && projectPath && result.data.codex) {
+            const entries = Object.values(result.data.codex)
+            if (entries.length > 0) {
+              window.ghostwriter.ai.indexCodex(projectPath, entries)
+                .catch((err) => console.error('Failed to auto-index on load:', err))
+            }
+          }
         } else if (!result.canceled) {
           throw new Error(result.error || 'Failed to load project')
         }
@@ -152,12 +164,14 @@ export const useProjectStore = create<ProjectState>()(
             state.lastSaved = result.savedAt || new Date().toISOString()
           })
 
-          // Background: Index codex entries for vector search
-          if (targetPath && currentProject.codex) {
+          // Auto-index on save if enabled
+          const settings = getVectorDbSettings()
+          if (settings.autoIndexMode === 'on-save' && targetPath && currentProject.codex) {
             const entries = Object.values(currentProject.codex)
-            window.ghostwriter.ai.indexCodex(targetPath, entries).catch((err) => {
-              console.error('Failed to index codex entries:', err)
-            })
+            if (entries.length > 0) {
+              window.ghostwriter.ai.indexCodex(targetPath, entries)
+                .catch((err) => console.error('Failed to auto-index on save:', err))
+            }
           }
         } else if (!result.canceled) {
           throw new Error(result.error || 'Failed to save project')
@@ -242,12 +256,20 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     deleteCodexEntry: (id) => {
-      set((state) => {
-        if (state.currentProject?.codex[id]) {
-          delete state.currentProject.codex[id]
-          state.isDirty = true
+      const state = get()
+      set((draft) => {
+        if (draft.currentProject?.codex[id]) {
+          delete draft.currentProject.codex[id]
+          draft.isDirty = true
         }
       })
+      
+      // Also delete from vector index
+      if (state.filePath) {
+        window.ghostwriter.ai.deleteEntry(state.filePath, id).catch((error) => {
+          console.error('Failed to delete from vector index:', error)
+        })
+      }
     },
 
     getCodexEntry: (id) => {

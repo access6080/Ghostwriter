@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Modal } from '../../components/ui/Modal'
 import { AISettings, providerInfo, type ProviderName } from './AISettings'
-import { Monitor, BarChart3, Settings } from 'lucide-react'
+import { GeneralSettings } from './GeneralSettings'
+import { BindingsSettings } from './BindingsSettings'
+import { Database, BarChart3, Keyboard } from 'lucide-react'
 
 interface SettingsPanelProps {
   onClose: () => void
   isOpen?: boolean
 }
 
-type Category = 'general' | 'ai'
+type Category = 'vector database' | 'ai' | 'bindings'
 type View = 'overview' | ProviderName
 
 export function SettingsPanel({ onClose, isOpen = true }: SettingsPanelProps) {
@@ -32,16 +34,29 @@ export function SettingsPanel({ onClose, isOpen = true }: SettingsPanelProps) {
             <h3 className="px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">General</h3>
             <button
               onClick={() => {
-                setActiveCategory('general')
+                setActiveCategory('vector database')
                 setActiveView('overview')
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === 'general'
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === 'vector database'
                 ? 'bg-gold-500/10 text-gold-400'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
                 }`}
             >
-              <Monitor className="w-4 h-4" />
-              General
+              <Database className="w-4 h-4" />
+              Vector Database
+            </button>
+            <button
+              onClick={() => {
+                setActiveCategory('bindings')
+                setActiveView('overview')
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === 'bindings'
+                ? 'bg-gold-500/10 text-gold-400'
+                : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
+                }`}
+            >
+              <Keyboard className="w-4 h-4" />
+              Key Bindings
             </button>
           </div>
 
@@ -87,21 +102,21 @@ export function SettingsPanel({ onClose, isOpen = true }: SettingsPanelProps) {
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar bg-zinc-950/30 p-8">
+        <div className="flex-1 overflow-hidden bg-zinc-950/30 flex flex-col">
           {activeCategory === 'ai' && (
-            <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <AISettings view={activeView} />
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
+              <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <AISettings view={activeView} />
+              </div>
             </div>
           )}
 
-          {activeCategory === 'general' && (
-            <div className="max-w-2xl mx-auto text-center py-20 animate-in fade-in zoom-in-95 duration-300">
-              <div className="inline-flex p-4 rounded-full bg-white/5 mb-4">
-                <Settings className="w-8 h-8 text-gray-500" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-200 mb-2">General Settings</h3>
-              <p className="text-gray-500">Global preferences configurations coming soon.</p>
-            </div>
+          {activeCategory === 'vector database' && (
+            <GeneralSettings />
+          )}
+
+          {activeCategory === 'bindings' && (
+            <BindingsSettings />
           )}
         </div>
       </div>

@@ -1,7 +1,7 @@
 import "electron";
 import "node:url";
 import "node:path";
-import { M, R, V } from "./main-D-XC0GLE.js";
+import { M, R, V } from "./main-D-MAZ9Rm.js";
 export {
   M as MAIN_DIST,
   R as RENDERER_DIST,

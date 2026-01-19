@@ -6,6 +6,7 @@
  */
 
 import * as lancedb from '@lancedb/lancedb'
+import * as arrow from 'apache-arrow'
 import { app } from 'electron'
 import path from 'path'
 import fs from 'fs/promises'
@@ -88,9 +89,21 @@ async function getCodexTable(): Promise<lancedb.Table> {
       return await db.openTable('codex')
     }
 
-    // Create new table with schema
-    const emptyData: VectorRecord[] = []
-    return await db.createTable('codex', emptyData)
+    // Create new table with explicit Arrow schema
+    const dimension = getEmbeddingDimension()
+    const schema = new arrow.Schema([
+      new arrow.Field('id', new arrow.Utf8()),
+      new arrow.Field('entityId', new arrow.Utf8()),
+      new arrow.Field('name', new arrow.Utf8()),
+      new arrow.Field('type', new arrow.Utf8()),
+      new arrow.Field('description', new arrow.Utf8()),
+      new arrow.Field('vector', new arrow.FixedSizeList(dimension, new arrow.Field('item', new arrow.Float32()))),
+      new arrow.Field('aliases', new arrow.List(new arrow.Field('item', new arrow.Utf8()))),
+      new arrow.Field('createdAt', new arrow.Utf8()),
+    ])
+    
+    // Create table with schema and empty data
+    return await db.createTable('codex', [], { schema })
   } catch (error) {
     console.error('[VectorDB] Failed to get/create table:', error)
     throw new Error('Failed to access codex table')
@@ -123,7 +136,7 @@ export async function indexEntry(entry: CodexEntry): Promise<void> {
     }
 
     // Delete existing record if any
-    await table.delete(`entityId = '${entry.id}'`)
+    await table.delete(`"entityId" = '${entry.id}'`)
     
     // Insert new record
     await table.add([record])
@@ -179,10 +192,17 @@ export async function indexEntries(entries: CodexEntry[]): Promise<void> {
       return
     }
 
-    // Delete all existing records and add new ones
-    // This is simpler than trying to update individual records
-    const entityIds = records.map(r => `'${r.entityId}'`).join(', ')
-    await table.delete(`entityId IN (${entityIds})`)
+    // Delete all existing records for these entities first to prevent duplicates
+    // Use try-catch to handle case where no records exist yet
+    try {
+      const entityIds = records.map(r => `'${r.entityId}'`).join(', ')
+      await table.delete(`"entityId" IN (${entityIds})`)
+    } catch (error) {
+      // Ignore delete errors (e.g., if no matching records exist)
+      console.log('[VectorDB] No existing records to delete')
+    }
+    
+    // Add new records
     await table.add(records)
 
     console.log(`[VectorDB] Successfully indexed ${records.length} entries`)
@@ -253,19 +273,41 @@ export async function searchLore(
 
     const results = await searchQuery.toArray()
 
-    // Convert to SearchResult format
-    const searchResults: SearchResult[] = results.map((row: Record<string, unknown>) => ({
-      entityId: row.entityId as string,
-      name: row.name as string,
-      type: row.type as string,
-      description: row.description as string,
-      score: (row._distance as number) || 0, // Lower distance = higher similarity
-      aliases: (row.aliases as string[]) || [],
-    }))
+    // Convert to SearchResult format with plain serializable objects
+    const searchResults: SearchResult[] = results.map((row: Record<string, unknown>) => {
+      // Extract values and ensure they're plain JavaScript types
+      const entityId = String(row.entityId || '')
+      const name = String(row.name || '')
+      const type = String(row.type || '')
+      const description = String(row.description || '')
+      const score = Number(row._distance) || 0
+      const aliases = Array.isArray(row.aliases) 
+        ? row.aliases.map(a => String(a))
+        : []
+      
+      return {
+        entityId,
+        name,
+        type,
+        description,
+        score,
+        aliases,
+      }
+    })
 
-    console.log(`[VectorDB] Found ${searchResults.length} results for query: "${query}"`)
+    // Deduplicate by entityId, keeping the result with the best (lowest) score
+    const uniqueResults = new Map<string, SearchResult>()
+    for (const result of searchResults) {
+      const existing = uniqueResults.get(result.entityId)
+      if (!existing || result.score < existing.score) {
+        uniqueResults.set(result.entityId, result)
+      }
+    }
+
+    const deduplicatedResults = Array.from(uniqueResults.values())
+    console.log(`[VectorDB] Found ${deduplicatedResults.length} results for query: "${query}"`)
     
-    return searchResults
+    return deduplicatedResults
   } catch (error) {
     console.error('[VectorDB] Search failed:', error)
     throw new Error('Search failed')
@@ -282,7 +324,7 @@ export async function deleteEntry(entityId: string): Promise<void> {
 
   try {
     const table = await getCodexTable()
-    await table.delete(`entityId = '${entityId}'`)
+    await table.delete(`"entityId" = '${entityId}'`)
     console.log(`[VectorDB] Deleted entry: ${entityId}`)
   } catch (error) {
     console.error('[VectorDB] Failed to delete entry:', error)

@@ -7,8 +7,9 @@
 
 import { pipeline, env } from '@xenova/transformers'
 
-// Disable remote model fetching in production
-env.allowRemoteModels = false
+// Allow remote model downloads for first-time setup, then cache locally
+// The model will be downloaded to ~/.cache/huggingface on first use
+env.allowRemoteModels = true
 env.allowLocalModels = true
 
 // Lazy-loaded model (loads on first use)

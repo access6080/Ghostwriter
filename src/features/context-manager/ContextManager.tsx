@@ -10,26 +10,60 @@
  * - Right Panel: Interactive editor (context builder or prompt template)
  */
 
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useState, useCallback } from 'react'
 import { X, Sparkles, Eye } from 'lucide-react'
 import { DataPanel } from './components/DataPanel'
 import { ComposerEditor } from './editors/ComposerEditor'
 import { GeneratePresetEditor } from './editors/GeneratePresetEditor'
 import { CodexEntryEditor } from './editors/CodexEntryEditor'
 import { ScenePreviewEditor } from './editors/ScenePreviewEditor'
+import { AIOutputEditor } from './editors/AIOutputEditor'
+import { Toaster } from '../../components/ui/Toaster'
+import { showSuccess, showError, showProgress, dismissProgress, updateProgress } from '../../utils/toast'
 import { v4 as uuidv4 } from 'uuid'
+import { type CodexEntry, type PromptPreset } from './hooks/useContextManagerApi'
 
-type EditorMode = 'composer' | 'generate-preset' | 'codex-entry' | 'scene-preview' | 'none'
+type EditorMode = 'composer' | 'generate-preset' | 'codex-entry' | 'scene-preview' | 'ai-output' | 'none'
+
+interface Composer {
+  id: string
+  name: string
+  description: string
+  unifiedPrompt: string
+  temperature: number
+  createdAt: string
+  updatedAt: string
+}
+
+interface Scene {
+  id: string
+  title: string
+  beat?: string
+  wordCount: number
+  path: string[]
+  parentChapter: string | null
+  parentAct: string | null
+  description?: string
+  contextPackageRef?: string
+  promptPresetRef?: string
+}
 
 interface EditorState {
   mode: EditorMode
   itemId: string | null
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   itemData: any
 }
 
+interface ContextManagerState {
+  isOpen: boolean
+  currentProjectId: string | null
+  currentSceneId: string | null
+  selectedTemplateId: string | null
+}
+
 export default function ContextManager() {
-  const [state, setState] = useState<any>(null)
+  const [state, setState] = useState<ContextManagerState | null>(null)
   const [error, setError] = useState<string | null>(null)
   // const [isLoading, setIsLoading] = useState(false)
   
@@ -41,77 +75,15 @@ export default function ContextManager() {
   })
   
   // Data from project
-  const [composers, setComposers] = useState<any[]>([])
-  const [generatePresets, setGeneratePresets] = useState<any[]>([]) // This will be replaced by promptPresets
-  const [promptPresets, setPromptPresets] = useState<any[]>([])
-  const [codexEntries, setCodexEntries] = useState<any[]>([])
-  const [scenes, setScenes] = useState<any[]>([])
+  const [composers, setComposers] = useState<Composer[]>([])
+  const [promptPresets, setPromptPresets] = useState<PromptPreset[]>([])
+  const [codexEntries, setCodexEntries] = useState<CodexEntry[]>([])
+  const [scenes, setScenes] = useState<Scene[]>([])
   const [projectFilePath, setProjectFilePath] = useState<string | null>(null)
-  
-  const [isSaving, setIsSaving] = useState(false)
 
-  // Check if Context Manager API is available
+  // Get Context Manager API directly (don't use throwing hook)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const contextManagerApi = (window.ghostwriter as any)?.contextManager
-
-  useEffect(() => {
-    if (!contextManagerApi) {
-      setError('Context Manager API not available. Please ensure the app is running in Electron.')
-      return
-    }
-
-    // Load initial state and data
-    loadState()
-    loadProjectData()
-
-    // Listen for state updates
-    const unsubStateUpdate = contextManagerApi.onStateUpdate((newState: any) => {
-      setState(newState)
-      
-      // If opened with a scene, show scene context preview
-      if (newState.currentSceneId && editorState.mode === 'none') {
-        setEditorState({
-          mode: 'scene-preview',
-          itemId: newState.currentSceneId,
-          itemData: null
-        })
-      }
-    })
-
-    const unsubSceneChanged = contextManagerApi.onSceneChanged((data: any) => {
-      setState((prev: any) => ({
-        ...prev,
-        currentProjectId: data.projectId,
-        currentSceneId: data.sceneId,
-      }))
-      
-      // Switch to scene preview
-      setEditorState({
-        mode: 'scene-preview',
-        itemId: data.sceneId,
-        itemData: null
-      })
-    })
-
-    const unsubProjectClosed = contextManagerApi.onProjectClosed(() => {
-      setState((prev: any) => ({
-        ...prev,
-        currentProjectId: null,
-        currentSceneId: null,
-      }))
-      setEditorState({ mode: 'none', itemId: null, itemData: null })
-    })
-
-    return () => {
-      unsubStateUpdate?.()
-      unsubSceneChanged?.()
-      unsubProjectClosed?.()
-    }
-  }, [contextManagerApi])
-
-  // Load project data on mount
-  useEffect(() => {
-    loadProjectData()
-  }, [])
 
   const loadState = async () => {
     if (!contextManagerApi) return
@@ -132,7 +104,7 @@ export default function ContextManager() {
     }
   }
 
-  const loadProjectData = async () => {
+  const loadProjectData = useCallback(async () => {
     // setIsLoading(true)
     try {
       // Get project file path from main window
@@ -156,12 +128,13 @@ export default function ContextManager() {
         
         // Load codex entries - convert from record to array
         const codex = projectData.codex || {}
-        const codexArray = Object.values(codex)
+        const codexArray = Object.values(codex) as CodexEntry[]
         console.log('[Context Manager] Codex entries:', codexArray)
         setCodexEntries(codexArray)
         
         // Flatten manuscript tree to get all scenes
-        const allScenes: any[] = []
+        const allScenes: Scene[] = []
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const collectScenes = (node: any, parentPath: string[] = []) => {
           const currentPath = [...parentPath, node.title]
           
@@ -177,11 +150,13 @@ export default function ContextManager() {
             })
           }
           if (node.children && Array.isArray(node.children)) {
-            node.children.forEach(child => collectScenes(child, currentPath))
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            node.children.forEach((child: any) => collectScenes(child, currentPath))
           }
         }
         if (projectData.manuscript && Array.isArray(projectData.manuscript)) {
-          projectData.manuscript.forEach(node => collectScenes(node, []))
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          projectData.manuscript.forEach((node: any) => collectScenes(node, []))
         }
         console.log('[Context Manager] Collected scenes:', allScenes)
         setScenes(allScenes)
@@ -218,14 +193,95 @@ BEAT:
           updatedAt: new Date().toISOString(),
         }
       ])
-      
-      setGeneratePresets([])
     } catch (err) {
       console.error('Failed to load project data:', err)
     } finally {
       // setIsLoading(false)
     }
-  }
+  }, []) // Empty deps - only runs when component mounts
+
+  useEffect(() => {
+    if (!contextManagerApi) {
+      setError('Context Manager API not available. Please ensure the app is running in Electron.')
+      return
+    }
+
+    // Load initial state
+    loadState()
+
+    // Listen for state updates
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const unsubStateUpdate = contextManagerApi.onStateUpdate((newState: any) => {
+      setState(newState)
+      
+      // If opened with a scene, show scene context preview
+      if (newState.currentSceneId && editorState.mode === 'none') {
+        setEditorState({
+          mode: 'scene-preview',
+          itemId: newState.currentSceneId,
+          itemData: null
+        })
+      }
+    })
+
+    const unsubSceneChanged = contextManagerApi.onSceneChanged((data: { projectId: string; sceneId: string }) => {
+      setState((prev) => ({
+        ...(prev || { isOpen: true, selectedTemplateId: null }),
+        ...prev,
+        currentProjectId: data.projectId,
+        currentSceneId: data.sceneId,
+      }))
+      
+      // Switch to scene preview
+      setEditorState({
+        mode: 'scene-preview',
+        itemId: data.sceneId,
+        itemData: null
+      })
+    })
+
+    const unsubProjectClosed = contextManagerApi.onProjectClosed(() => {
+      setState((prev) => ({
+        ...(prev || { isOpen: true, selectedTemplateId: null }),
+        ...prev,
+        currentProjectId: null,
+        currentSceneId: null,
+      }))
+      setEditorState({ mode: 'none', itemId: null, itemData: null })
+    })
+
+    return () => {
+      unsubStateUpdate?.()
+      unsubSceneChanged?.()
+      unsubProjectClosed?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextManagerApi])
+
+  // Listen for generation completion/error events for toast updates
+  useEffect(() => {
+    if (!contextManagerApi) return
+
+    const unsubComplete = contextManagerApi.onGenerationComplete((data: any) => {
+      dismissProgress(data.jobId)
+      showSuccess('Generation complete!')
+    })
+
+    const unsubError = contextManagerApi.onGenerationError((data: any) => {
+      dismissProgress(data.jobId)
+      showError(`Generation failed: ${data.error}`)
+    })
+
+    return () => {
+      unsubComplete?.()
+      unsubError?.()
+    }
+  }, [contextManagerApi])
+
+  // Load project data on mount
+  useEffect(() => {
+    loadProjectData()
+  }, [loadProjectData])
 
   const handleClose = () => {
     contextManagerApi?.close()
@@ -277,12 +333,11 @@ BEAT:
   }
 
   const handleNewComposer = () => {
-    const newComposer = {
+    const newComposer: Composer = {
       id: uuidv4(),
       name: 'New Composer',
       description: '',
-      contextInstructions: '',
-      promptTemplate: '',
+      unifiedPrompt: '',
       temperature: 0.7,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -380,34 +435,6 @@ BEAT:
     }
   }
 
-  // Save handlers
-  const handleSavePromptPreset = async () => {
-    if (!editorState.itemId) return
-    
-    setIsSaving(true)
-    try {
-      // Update in state
-      setPromptPresets(promptPresets.map(preset => 
-        preset.id === editorState.itemId ? editorState.itemData : preset
-      ))
-      
-      // TODO: Persist to project file
-      await new Promise(resolve => setTimeout(resolve, 500)) // Simulate save
-    } catch (err) {
-      console.error('Failed to save prompt preset:', err)
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  // Update editor data
-  const updateEditorData = (updates: any) => {
-    setEditorState(prev => ({
-      ...prev,
-      itemData: { ...prev.itemData, ...updates }
-    }))
-  }
-
   // Show error state if API is not available
   if (error) {
     return (
@@ -459,12 +486,18 @@ BEAT:
               const { runContextBuilderTest } = await import('./test-utils')
               const testComposer = await runContextBuilderTest()
               if (testComposer) {
+                // Ensure test composer matches Composer interface
+                const composer: Composer = {
+                  ...testComposer,
+                  createdAt: testComposer.createdAt || new Date().toISOString(),
+                  updatedAt: testComposer.updatedAt || new Date().toISOString(),
+                }
                 // Add to composers list and open in editor
-                setComposers(prev => [...prev, testComposer])
+                setComposers(prev => [...prev, composer])
                 setEditorState({
                   mode: 'composer',
-                  itemId: testComposer.id,
-                  itemData: testComposer
+                  itemId: composer.id,
+                  itemData: composer
                 })
               }
             }}
@@ -531,7 +564,7 @@ BEAT:
           {editorState.mode === 'composer' && editorState.itemData && (
             <ComposerEditor
               composer={editorState.itemData}
-              currentSceneId={state?.currentSceneId}
+              currentSceneId={state?.currentSceneId || undefined}
               onSave={(updatedComposer) => {
                 setComposers(composers.map(c => 
                   c.id === updatedComposer.id ? updatedComposer : c
@@ -546,11 +579,15 @@ BEAT:
                 console.log('[ContextManager] Current scene ID:', state?.currentSceneId)
                 console.log('[ContextManager] contextManagerApi available:', !!contextManagerApi)
                 
+                if (!contextManagerApi) {
+                  throw new Error('Context Manager API not available')
+                }
+                
                 try {
                   console.log('[ContextManager] Calling contextManagerApi.resolveFunctions...')
                   const result = await contextManagerApi.resolveFunctions(
                     composer.unifiedPrompt,
-                    state?.currentSceneId,
+                    state?.currentSceneId || undefined,
                     enrich
                   )
                   
@@ -570,45 +607,15 @@ BEAT:
                   throw error
                 }
               }}
-              onGenerate={async (enrichedPrompt) => {
-                console.log('[ContextManager] onGenerate called')
-                console.log('[ContextManager] enrichedPrompt length:', enrichedPrompt?.length)
-                console.log('[ContextManager] state?.currentSceneId:', state?.currentSceneId)
-                console.log('[ContextManager] state?.currentProjectId:', state?.currentProjectId)
-                console.log('[ContextManager] contextManagerApi available:', !!contextManagerApi)
-                
-                if (!state?.currentSceneId) {
-                  console.error('[ContextManager] No scene selected for generation')
-                  alert('No scene selected for generation')
-                  return
-                }
-                
-                try {
-                  console.log('[ContextManager] Calling contextManagerApi.generate...')
-                  // Create generation job with enriched prompt
-                  const jobId = await contextManagerApi.generate({
-                    projectId: state.currentProjectId,
-                    sceneId: state.currentSceneId,
-                    userPrompt: enrichedPrompt,
-                    temperature: editorState.itemData.temperature || 0.7,
-                  })
-                  
-                  console.log('[ContextManager] Generation job created, jobId:', jobId)
-                  alert(`Generation started! Job ID: ${jobId}`)
-                } catch (error) {
-                  console.error('[ContextManager] Failed to create generation job:', error)
-                  alert('Failed to start generation: ' + (error as Error).message)
-                }
-              }}
               onSaveAsPreset={handleSaveAsPreset}
               onSaveAsTemplate={async (contextPackage) => {
                 if (!projectFilePath) {
-                  alert('No project file path available')
+                  showError('No project file path available')
                   return
                 }
                 
                 // Save context package (would need IPC handler)
-                alert('Template saving coming soon! Auto-generated package ready.')
+                showInfo('Template saving coming soon! Auto-generated package ready.')
                 console.log('Context package to save:', contextPackage)
               }}
               codexEntries={codexEntries}
@@ -620,10 +627,10 @@ BEAT:
             <GeneratePresetEditor
               preset={editorState.itemData}
               scenes={scenes}
-              currentSceneId={state?.currentSceneId}
+              currentSceneId={state?.currentSceneId || undefined}
               onSave={async (updatedPreset) => {
-                if (!projectFilePath) {
-                  alert('No project file path available')
+                if (!projectFilePath || !contextManagerApi) {
+                  showError('No project file path available')
                   return
                 }
                 // Update via IPC
@@ -633,13 +640,68 @@ BEAT:
                     p.id === updatedPreset.id ? updatedPreset : p
                   ))
                   setEditorState(prev => ({ ...prev, itemData: updatedPreset }))
+                  showSuccess('Preset saved!')
                 } else {
-                  alert('Failed to save preset: ' + result.error)
+                  showError('Failed to save preset: ' + result.error)
                 }
               }}
               onGenerate={async (preset, sceneId) => {
-                // TODO: Implement AI generation
-                console.log('Generating for scene:', sceneId, 'with preset:', preset)
+                console.log('[ContextManager] onGenerate called with:', { preset, sceneId })
+                
+                if (!sceneId || !contextManagerApi || !state?.currentProjectId) {
+                  showError('No scene selected for generation')
+                  return
+                }
+
+                try {
+                  console.log('[ContextManager] Calling contextManagerApi.generate with:', {
+                    projectId: state.currentProjectId,
+                    sceneId: sceneId,
+                    type: 'generation',
+                    userPrompt: preset.systemTemplate?.substring(0, 100),
+                    temperature: preset.temperature || 0.7,
+                  })
+                  
+                  // Create generation job with preset template
+                  const result = await contextManagerApi.generate({
+                    projectId: state.currentProjectId,
+                    sceneId: sceneId,
+                    type: 'generation',
+                    userPrompt: preset.systemTemplate,
+                    temperature: preset.temperature || 0.7,
+                  })
+                  
+                  console.log('[ContextManager] Generate result:', result)
+                  
+                  if (result.success) {
+                    console.log('[ContextManager] Generation job created successfully, jobId:', result.jobId)
+                    
+                    // Show persistent progress toast
+                    showProgress('Generating...', result.jobId)
+                    
+                    // Find the scene name for display
+                    const scene = scenes.find(s => s.id === sceneId)
+                    
+                    // Switch to AI Output Editor
+                    setEditorState({
+                      mode: 'ai-output',
+                      itemId: result.jobId,
+                      itemData: {
+                        jobId: result.jobId,
+                        sceneId: sceneId,
+                        sceneName: scene?.title || 'Unknown Scene',
+                        promptUsed: preset.systemTemplate,
+                        temperature: preset.temperature || 0.7,
+                      }
+                    })
+                  } else {
+                    console.error('[ContextManager] Generation failed:', result.error)
+                    showError(result.error || 'Failed to start generation')
+                  }
+                } catch (error) {
+                  console.error('[ContextManager] Exception during generation:', error)
+                  showError('Failed to start generation: ' + (error as Error).message)
+                }
               }}
             />
           )}
@@ -647,14 +709,27 @@ BEAT:
           {editorState.mode === 'codex-entry' && editorState.itemData && (
             <CodexEntryEditor
               entry={editorState.itemData}
-              onSave={(updatedEntry) => {
-                // Update in state
-                setCodexEntries(codexEntries.map(e => 
-                  e.id === updatedEntry.id ? updatedEntry : e
-                ))
-                // Update editor data
-                setEditorState(prev => ({ ...prev, itemData: updatedEntry }))
-                // TODO: Persist to project file
+              onSave={async (updatedEntry) => {
+                if (!projectFilePath || !contextManagerApi) {
+                  showError('No project file path available')
+                  return
+                }
+                try {
+                  const result = await contextManagerApi.updateCodexEntry(projectFilePath, updatedEntry)
+                  if (result.success) {
+                    // Update in local state
+                    setCodexEntries(codexEntries.map(e => 
+                      e.id === updatedEntry.id ? updatedEntry : e
+                    ))
+                    setEditorState(prev => ({ ...prev, itemData: updatedEntry }))
+                    showSuccess('Codex entry saved!')
+                  } else {
+                    showError('Failed to save codex entry: ' + result.error)
+                  }
+                } catch (error) {
+                  console.error('Failed to save codex entry:', error)
+                  showError('Failed to save codex entry: ' + (error as Error).message)
+                }
               }}
             />
           )}
@@ -662,14 +737,67 @@ BEAT:
           {editorState.mode === 'scene-preview' && editorState.itemData && (
             <ScenePreviewEditor
               scene={editorState.itemData}
-              onSave={(updatedScene) => {
-                // Update in state
-                setScenes(scenes.map(s => 
-                  s.id === updatedScene.id ? updatedScene : s
-                ))
-                // Update editor data
-                setEditorState(prev => ({ ...prev, itemData: updatedScene }))
-                // TODO: Persist to project file
+              onSave={async (updatedScene) => {
+                if (!projectFilePath || !contextManagerApi) {
+                  showError('No project file path available')
+                  return
+                }
+                try {
+                  const result = await contextManagerApi.updateScene(
+                    projectFilePath,
+                    updatedScene.id,
+                    {
+                      title: updatedScene.title,
+                      beat: updatedScene.beat,
+                      description: updatedScene.description,
+                      contextPackageRef: updatedScene.contextPackageRef,
+                      promptPresetRef: updatedScene.promptPresetRef,
+                    }
+                  )
+                  if (result.success) {
+                    // Update in local state
+                    setScenes(scenes.map(s => 
+                      s.id === updatedScene.id ? updatedScene : s
+                    ))
+                    setEditorState(prev => ({ ...prev, itemData: updatedScene }))
+                    showSuccess('Scene saved!')
+                  } else {
+                    showError('Failed to save scene: ' + result.error)
+                  }
+                } catch (error) {
+                  console.error('Failed to save scene:', error)
+                  showError('Failed to save scene: ' + (error as Error).message)
+                }
+              }}
+            />
+          )}
+
+          {editorState.mode === 'ai-output' && editorState.itemData && (
+            <AIOutputEditor
+              jobId={editorState.itemData.jobId}
+              sceneId={editorState.itemData.sceneId}
+              sceneName={editorState.itemData.sceneName}
+              promptUsed={editorState.itemData.promptUsed}
+              temperature={editorState.itemData.temperature}
+              onApplyToScene={async (output: string) => {
+                if (!contextManagerApi) return
+                try {
+                  await contextManagerApi.applyOutput({
+                    sceneId: editorState.itemData.sceneId,
+                    output,
+                  })
+                  showSuccess('Applied to scene!')
+                } catch (error) {
+                  showError('Failed to apply to scene: ' + (error as Error).message)
+                }
+              }}
+              onRewrite={(instructions: string) => {
+                // TODO: Implement rewrite modal
+                showInfo('Rewrite feature coming soon!')
+              }}
+              onAnalyze={() => {
+                // TODO: Implement analyze modal  
+                showInfo('Analysis feature coming soon!')
               }}
             />
           )}
@@ -690,43 +818,9 @@ BEAT:
           )}
         </div>
       </div>
-    </div>
-  )
-}
 
-// ============================================================================
-// SCENE CONTEXT PREVIEW
-// ============================================================================
-
-interface SceneContextPreviewProps {
-  sceneId: string
-}
-
-function SceneContextPreview({ sceneId }: SceneContextPreviewProps) {
-  return (
-    <div className="h-full flex flex-col">
-      <div className="px-4 py-3 bg-zinc-900/50 border-b border-zinc-800">
-        <h3 className="text-sm font-medium text-zinc-100">Scene Context Preview</h3>
-        <p className="text-xs text-zinc-500 mt-1">Building context for current scene</p>
-      </div>
-      
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="text-center space-y-4 max-w-lg">
-          <Sparkles className="w-16 h-16 text-purple-500 mx-auto animate-pulse" />
-          <div>
-            <h3 className="text-lg font-semibold text-zinc-300">Context Builder</h3>
-            <p className="text-sm text-zinc-500 mt-2">
-              Select or create a context package from the left panel to build context for this scene.
-              The context will be used to generate prose that maintains continuity with your story.
-            </p>
-          </div>
-          <div className="pt-4">
-            <p className="text-xs text-zinc-600">
-              Scene ID: <code className="text-purple-400">{sceneId}</code>
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* Toast Container */}
+      <Toaster />
     </div>
   )
 }

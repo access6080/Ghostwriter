@@ -25,9 +25,9 @@ export function CodexPanel() {
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col min-h-0">
       {/* Main Tab Bar */}
-      <div className="flex border-b border-gray-800/50">
+      <div className="flex border-b border-gray-800/50 flex-shrink-0">
         <button
           onClick={() => setActiveTab('codex')}
           className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-all hover-glow ${
@@ -53,9 +53,9 @@ export function CodexPanel() {
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className="flex-1 overflow-hidden flex flex-col min-h-0">
         {activeTab === 'codex' && (
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-hidden">
             <CodexList />
           </div>
         )}

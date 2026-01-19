@@ -285,10 +285,6 @@ export interface IPCChannels {
   }
 
   // AI operations
-  'ai:generate-prose': {
-    input: { sceneId: string; beat: string; context: Record<string, any> }
-    output: { success: boolean }
-  }
   'ai:search-lore': {
     input: { query: string; limit: number }
     output: Array<{ id: string; name: string; similarity: number }>

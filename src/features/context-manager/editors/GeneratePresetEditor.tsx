@@ -15,6 +15,9 @@ interface GeneratePresetEditorProps {
 }
 
 export function GeneratePresetEditor({ preset, scenes, currentSceneId, onSave, onGenerate }: GeneratePresetEditorProps) {
+  console.log('[GeneratePresetEditor] Component mounted with preset:', preset)
+  console.log('[GeneratePresetEditor] currentSceneId:', currentSceneId)
+  
   const [name, setName] = useState(preset.name || '')
   const [description, setDescription] = useState(preset.description || '')
   const [finalPrompt, setFinalPrompt] = useState(preset.systemTemplate || preset.finalPrompt || '')
@@ -25,12 +28,22 @@ export function GeneratePresetEditor({ preset, scenes, currentSceneId, onSave, o
   const [isEditingName, setIsEditingName] = useState(false)
 
   useEffect(() => {
-    setName(preset.name || '')
-    setDescription(preset.description || '')
-    setFinalPrompt(preset.systemTemplate || preset.finalPrompt || '')
-    setTemperature(preset.temperature || 0.7)
-    setSelectedSceneId(currentSceneId || preset.sceneId || null)
-    setHasChanges(false)
+    console.log('[GeneratePresetEditor] useEffect triggered')
+    console.log('[GeneratePresetEditor] preset:', preset)
+    console.log('[GeneratePresetEditor] currentSceneId:', currentSceneId)
+    
+    try {
+      setName(preset.name || '')
+      setDescription(preset.description || '')
+      setFinalPrompt(preset.systemTemplate || preset.finalPrompt || '')
+      setTemperature(preset.temperature || 0.7)
+      setSelectedSceneId(currentSceneId || preset.sceneId || null)
+      setHasChanges(false)
+      
+      console.log('[GeneratePresetEditor] State updated successfully')
+    } catch (error) {
+      console.error('[GeneratePresetEditor] Error in useEffect:', error)
+    }
   }, [preset, currentSceneId])
 
   const handleSave = () => {
@@ -48,6 +61,9 @@ export function GeneratePresetEditor({ preset, scenes, currentSceneId, onSave, o
   }
 
   const handleGenerate = async () => {
+    console.log('[GeneratePresetEditor] handleGenerate called')
+    console.log('[GeneratePresetEditor] selectedSceneId:', selectedSceneId)
+    
     if (!selectedSceneId) {
       alert('Please select a scene first')
       return
@@ -56,17 +72,21 @@ export function GeneratePresetEditor({ preset, scenes, currentSceneId, onSave, o
     setIsGenerating(true)
     try {
       if (hasChanges) {
+        console.log('[GeneratePresetEditor] Saving changes before generation')
         handleSave()
       }
 
+      console.log('[GeneratePresetEditor] Calling onGenerate')
       await onGenerate({
         ...preset,
         name,
-        finalPrompt,
+        systemTemplate: finalPrompt,
+        temperature,
         sceneId: selectedSceneId,
       }, selectedSceneId)
+      console.log('[GeneratePresetEditor] Generation completed')
     } catch (error) {
-      console.error('Failed to generate:', error)
+      console.error('[GeneratePresetEditor] Failed to generate:', error)
     } finally {
       setIsGenerating(false)
     }

@@ -13,7 +13,8 @@ import { SettingsPanel } from './features/settings/SettingsPanel'
 import { QuickActionsPanel } from './components/QuickActions/QuickActionsPanel'
 import { AddNodeDialog } from './features/beat-sheet/AddNodeDialog'
 import { CodexForm } from './features/codex/CodexForm'
-import type { CodexEntry, NodeType } from '../electron/project/types'
+import { useGlobalKeyBindings } from './hooks/useGlobalKeyBindings'
+import type { NodeType } from '../electron/project/types'
 
 // Lazy load Context Manager to prevent it from blocking main app
 const ContextManager = lazy(() => import('./features/context-manager/ContextManager'))
@@ -21,7 +22,7 @@ const ContextManager = lazy(() => import('./features/context-manager/ContextMana
 function App() {
   // Only select what we need from stores to minimize re-renders
   const currentProject = useProjectStore(state => state.currentProject)
-  const { isFocusMode } = useUIStore()
+  const { isFocusMode, toggleFocusMode, toggleStats } = useUIStore()
   
   const activeDialog = useDialogStore(state => state.activeDialog)
   const addNodeState = useDialogStore(state => state.addNodeState)
@@ -70,6 +71,70 @@ function App() {
   
 
   const handleOpenSettings = useCallback(() => setShowSettings(true), [])
+
+  const handleSaveProject = useCallback(() => {
+    const { saveProject } = useProjectStore.getState()
+    saveProject()
+  }, [])
+
+  const handleAddScene = useCallback(() => {
+    const { currentProject } = useProjectStore.getState()
+    if (!currentProject) {
+      alert('Please open a project first')
+      return
+    }
+    // Open add node dialog for scene - would need to implement proper context
+    // For now, just alert
+    alert('Add Scene: Please use the beat sheet to add a scene')
+  }, [])
+
+  const handleAddChapter = useCallback(() => {
+    const { currentProject } = useProjectStore.getState()
+    if (!currentProject) {
+      alert('Please open a project first')
+      return
+    }
+    alert('Add Chapter: Please use the beat sheet to add a chapter')
+  }, [])
+
+  const handleOpenAIPanel = useCallback(async () => {
+    const { currentProject, filePath } = useProjectStore.getState()
+    if (!currentProject || !filePath) {
+      alert('Please open a project first')
+      return
+    }
+
+    try {
+      await (window.ghostwriter as any).contextManager.open({
+        projectId: filePath,
+      })
+    } catch (error) {
+      console.error('Failed to open Context Manager:', error)
+      alert('Failed to open Context Manager (AI Panel). Please try again.')
+    }
+  }, [])
+
+  // Global keyboard bindings
+  useGlobalKeyBindings({
+    'project:open': handleOpenProjectAction,
+    'project:close': handleCloseProject,
+    'project:save': handleSaveProject,
+    'settings:open': handleOpenSettings,
+    'search:global': () => {
+      if (currentProject) {
+        setShowSearch(true)
+      }
+    },
+    'view:toggle-focus': toggleFocusMode,
+    'view:toggle-stats': toggleStats,
+    'node:add-scene': handleAddScene,
+    'node:add-chapter': handleAddChapter,
+    'node:delete': () => {
+      // Delete would need context of selected node
+      alert('Delete: Please select a node in the beat sheet and use the delete button')
+    },
+    'editor:ai-panel': handleOpenAIPanel,
+  })
 
 
   // To be removed, Quick actions not needed
@@ -128,21 +193,6 @@ function App() {
     }
   }, [handleOpenProjectAction, handleCloseProject, handleAddEntity, handleOpenSettings])
 
-  // Keyboard shortcut for search (Cmd+K / Ctrl+K)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault()
-        if (currentProject) {
-          setShowSearch(true)
-        }
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [currentProject])
-
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-white relative overflow-hidden">
       {/* Check for Context Manager route */}
@@ -186,7 +236,7 @@ function App() {
 
                 {/* Right Sidebar - Codex (Glass Panel) */}
                 {!isFocusMode && (
-                  <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl">
+                  <div className="w-80 glass-panel rounded-xl flex flex-col shadow-2xl overflow-hidden">
                     <CodexPanel />
                   </div>
                 )}

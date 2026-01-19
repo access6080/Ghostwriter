@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, Plus, Trash2, Edit2 } from 'lucide-react'
+import { Search, Plus, Trash2 } from 'lucide-react'
 import { useProjectStore } from '../../stores/project'
 import { useDialogStore } from '../../stores/dialog'
 import type { EntityType, CodexEntry } from '../../../electron/project/types'
@@ -38,7 +38,7 @@ export function CodexList() {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Header */}
+      {/* Header - Fixed */}
       <div className="p-4 border-b border-gray-800">
         <h2 className="text-lg font-semibold mb-4">Codex</h2>
         
@@ -79,18 +79,20 @@ export function CodexList() {
         </button>
       </div>
 
-      {/* Entries List */}
-      <div className="flex-1 overflow-y-auto">
-        {filteredEntries.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-gray-500 text-sm">
-            No entities found
-          </div>
-        ) : (
-          <div className="space-y-2 p-4">
-            {filteredEntries.map((entry) => (
+      {/* Entries List - Scrollable */}
+      <div className="flex-1 relative">
+        <div className="absolute inset-0 overflow-y-auto">
+          {filteredEntries.length === 0 ? (
+            <div className="flex items-center justify-center h-full text-gray-500 text-sm">
+              No entities found
+            </div>
+          ) : (
+            <div className="space-y-2 p-4">
+              {filteredEntries.map((entry) => (
               <div
                 key={entry.id}
-                className="p-3 bg-gray-800 border border-gray-700 rounded hover:border-gold/50 hover-glow transition-all"
+                onClick={() => handleEdit(entry)}
+                className="p-3 bg-gray-800 border border-gray-700 rounded hover:border-gold/50 hover-glow transition-all cursor-pointer"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
@@ -106,14 +108,10 @@ export function CodexList() {
                   </div>
                   <div className="flex gap-1 flex-shrink-0">
                     <button
-                      onClick={() => handleEdit(entry)}
-                      className="p-2 hover:bg-gray-700 rounded transition-colors"
-                      title="Edit"
-                    >
-                      <Edit2 className="w-3 h-3 text-gray-400 hover:text-white" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(entry.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDelete(entry.id)
+                      }}
                       className="p-2 hover:bg-gray-700 rounded transition-colors"
                       title="Delete"
                     >
@@ -123,8 +121,9 @@ export function CodexList() {
                 </div>
               </div>
             ))}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
